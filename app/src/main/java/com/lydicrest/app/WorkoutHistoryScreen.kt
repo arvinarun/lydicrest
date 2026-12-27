@@ -1,7 +1,6 @@
 package com.lydicrest.app
 
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
 
 import android.content.pm.ApplicationInfo
@@ -17,10 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,11 +76,11 @@ fun WorkoutHistoryScreen(
             }
         }
         if (isDebugBuild && !embeddedInWorkout) item {
-            TextButton({ samplesOpen = !samplesOpen }) { Text(if (samplesOpen) "Hide sample tools" else "Sample tools  +") }
+            FluidTextButton({ samplesOpen = !samplesOpen }) { Text(if (samplesOpen) "Hide sample tools" else "Sample tools  +") }
         }
         if (isDebugBuild && samplesOpen) item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Button(onClick = {
+                FluidButton(onClick = {
                     scope.launch {
                         sampleMessage = try {
                             val added = demoRepository.addSamples()
@@ -94,7 +91,7 @@ fun WorkoutHistoryScreen(
                     }
                 }) { Text("Add sample workouts") }
                 if (workouts.any { DemoHistoryRepository.isSample(it.id) }) {
-                    TextButton(onClick = { confirmRemoveSamples = true }) { Text("Remove sample workouts") }
+                    FluidTextButton(onClick = { confirmRemoveSamples = true }) { Text("Remove sample workouts") }
                 }
                 Text("Samples affect progress until removed.", style = MaterialTheme.typography.bodySmall)
                 if (sampleMessage.isNotEmpty()) Text(sampleMessage, style = MaterialTheme.typography.bodySmall)
@@ -108,7 +105,7 @@ fun WorkoutHistoryScreen(
                     if (DemoHistoryRepository.isSample(workout.id)) Text("Sample workout",
                         color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                     Text("${formatDuration(workout.elapsedBeforeRunMs)}   ·   View summary  →", color = Mist)
-                    TextButton(onClick = { deleteId = workout.id }) { Text("Delete workout", color = MaterialTheme.colorScheme.error) }
+                    FluidTextButton(onClick = { deleteId = workout.id }) { Text("Delete workout", color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
@@ -126,11 +123,11 @@ fun WorkoutHistoryScreen(
         onDismissRequest = { confirmRemoveSamples = false },
         title = { Text("Remove sample workouts?") },
         text = { Text("This removes all labeled sample workouts and their sets. Your other workouts stay in history.") },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { FluidTextButton(onClick = {
             confirmRemoveSamples = false
             scope.launch { sampleMessage = "Removed ${demoRepository.removeSamples()} sample workouts" }
         }) { Text("Remove samples") } },
-        dismissButton = { TextButton(onClick = { confirmRemoveSamples = false }) { Text("Keep samples") } },
+        dismissButton = { FluidTextButton(onClick = { confirmRemoveSamples = false }) { Text("Keep samples") } },
     )
 }
 
@@ -198,8 +195,8 @@ fun WorkoutDetailScreen(
             Column {
                 Heading("Workout summary", "Session details", onBack)
                 HorizontalDivider()
-                OutlinedButton(onClick = { editing = true }, enabled = workout != null) { Text("Edit workout") }
-                TextButton(onClick = { confirmDelete = true }, enabled = workout?.finishedAtEpochMs != null) {
+                FluidOutlinedButton(onClick = { editing = true }, enabled = workout != null) { Text("Edit workout") }
+                FluidTextButton(onClick = { confirmDelete = true }, enabled = workout?.finishedAtEpochMs != null) {
                     Text("Delete workout", color = MaterialTheme.colorScheme.error)
                 }
                 workout?.let {
@@ -264,8 +261,8 @@ private fun ConfirmDeleteWorkoutDialog(onDismiss: () -> Unit, onConfirm: () -> U
         onDismissRequest = onDismiss,
         title = { Text("Delete this workout?") },
         text = { Text("This permanently removes its exercises and sets. Weekly progress and records will update.") },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Delete workout", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Keep workout") } },
+        confirmButton = { FluidTextButton(onClick = onConfirm) { Text("Delete workout", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { FluidTextButton(onClick = onDismiss) { Text("Keep workout") } },
     )
 }
 

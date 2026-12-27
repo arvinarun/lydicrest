@@ -2,7 +2,6 @@ package com.lydicrest.app
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.text.font.FontFamily
 
@@ -20,11 +19,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -76,8 +73,8 @@ fun GroupSelectionScreen(
                 Heading("Choose muscle groups", "New workout")
                 Text("Tap in the order you want to train them.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onBack) { Text("Back") }
-                    Button(onClick = { onStart(selected.toList()) }, enabled = selected.isNotEmpty()) {
+                    FluidTextButton(onClick = onBack) { Text("Back") }
+                    FluidButton(onClick = { onStart(selected.toList()) }, enabled = selected.isNotEmpty()) {
                         Text(if (selected.isEmpty()) "Start workout" else "Start · ${selected.size} selected")
                     }
                 }
@@ -143,7 +140,7 @@ fun ActiveWorkoutScreen(
     var selectedExerciseId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     var showPrevious by rememberSaveable(workout.id) { mutableStateOf(false) }
     val tabPosition = androidx.compose.animation.core.animateFloatAsState(
-        if (showPrevious) 1f else 0f, androidx.compose.animation.core.tween(230), label = "Session tab"
+        if (showPrevious) 1f else 0f, androidx.compose.animation.core.tween(185, easing = glide), label = "Session tab"
     )
     var previousWorkoutId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     BackHandler(enabled = selectedExerciseId != null) { selectedExerciseId = null }
@@ -215,15 +212,15 @@ fun ActiveWorkoutScreen(
                 Text(formatDuration(workout.elapsedAt(now)), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.headlineLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (editingCompleted) {
-                        TextButton(onClick = { onFinished(workout.id) }) { Text("Done") }
+                        FluidTextButton(onClick = { onFinished(workout.id) }) { Text("Done") }
                     } else {
-                        TextButton(onClick = {
+                        FluidTextButton(onClick = {
                             scope.launch {
                                 if (workout.timerRunning) repository.pauseTimer(workout.id)
                                 else repository.resumeTimer(workout.id)
                             }
                         }) { Text(if (workout.timerRunning) "Pause" else "Resume") }
-                        Button(onClick = { confirmFinish = true }) { Text("Finish") }
+                        FluidButton(onClick = { confirmFinish = true }) { Text("Finish") }
                     }
                 }
                 HorizontalDivider()
@@ -246,7 +243,7 @@ fun ActiveWorkoutScreen(
                             groupCategories.sumOf { it.weeklyMinimum },
                         )
                     }
-                    TextButton(onClick = { addForGroup = group.id }) { Text("+ Exercise") }
+                    FluidTextButton(onClick = { addForGroup = group.id }) { Text("+ Exercise") }
                 }
             }
             items(workoutExercises.filter { it.muscleGroupIdSnapshot == group.id }, key = { it.id }) { item ->
@@ -274,7 +271,7 @@ fun ActiveWorkoutScreen(
                             }
                         }
                         items(exercises.filter { it.categoryId == category.id }, key = { it.id }) { exercise ->
-                            TextButton(onClick = {
+                            FluidTextButton(onClick = {
                                 addForGroup = null
                                 scope.launch {
                                     selectedExerciseId = repository.addExercise(workout.id, exercise.id)
@@ -291,7 +288,7 @@ fun ActiveWorkoutScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { addForGroup = null }) { Text("Close") } },
+            confirmButton = { FluidTextButton(onClick = { addForGroup = null }) { Text("Close") } },
         )
     }
 
@@ -301,12 +298,12 @@ fun ActiveWorkoutScreen(
             title = { Text("Finish workout?") },
             text = { Text("The workout and its sets will stay in your history.") },
             confirmButton = {
-                TextButton(onClick = {
+                FluidTextButton(onClick = {
                     confirmFinish = false
                     onFinished(workout.id)
                 }) { Text("Finish") }
             },
-            dismissButton = { TextButton(onClick = { confirmFinish = false }) { Text("Keep training") } },
+            dismissButton = { FluidTextButton(onClick = { confirmFinish = false }) { Text("Keep training") } },
         )
     }
 }
@@ -355,7 +352,7 @@ private fun ExerciseEntryScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("← Exercises") }
+                    FluidTextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("← Exercises") }
                     Text(formatDuration(workoutElapsedMs), color = Amber, fontFamily = FontFamily.Monospace)
                 }
                 Caption(item.categoryNameSnapshot)
@@ -373,7 +370,7 @@ private fun ExerciseEntryScreen(
                     Caption("Last session")
                     val last = priorPerformance.first().workoutId
                     Text(priorPerformance.takeWhile { it.workoutId == last }.joinToString("  /  ") { it.set.description() })
-                    TextButton({ showStats = !showStats }) {
+                    FluidTextButton({ showStats = !showStats }) {
                         Text(if (showStats) "Hide comparison" else "Compare sessions  +")
                     }
                     if (showStats) {
@@ -402,23 +399,23 @@ private fun ExerciseEntryScreen(
                 } else Column(Modifier.padding(16.dp)) {
                     SetEditor(index + 1, set, repository)
                     if (editingSet == set.id && index != sets.lastIndex && set.completedAtEpochMs > 0) {
-                        TextButton({ editingSet = null }) { Text("Done editing") }
+                        FluidTextButton({ editingSet = null }) { Text("Done editing") }
                     }
                 }
             }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { editingSet = null; scope.launch { repository.addSet(item.id, defaultMeasurement) } },
+                FluidOutlinedButton(onClick = { editingSet = null; scope.launch { repository.addSet(item.id, defaultMeasurement) } },
                     modifier = Modifier.fillMaxWidth()) { Text(if (sets.isEmpty()) "+  Add first set" else "+  Add set") }
-                Button(onClick = {
+                FluidButton(onClick = {
                     scope.launch {
                         if (repository.setExerciseCompleted(item.id, true)) onBack()
                     }
                 }, enabled = canCompleteExercise(sets),
                     modifier = Modifier.fillMaxWidth()) { Text("Complete exercise") }
                 if (sets.any { !it.hasRequiredValues() }) Text("Finish every set before completing this exercise.")
-                TextButton(onClick = {
+                FluidTextButton(onClick = {
                     if (sets.isEmpty()) scope.launch { repository.removeExercise(item); onBack() }
                     else confirmRemove = true
                 }) { Text("Remove exercise", color = MaterialTheme.colorScheme.error) }
@@ -431,12 +428,12 @@ private fun ExerciseEntryScreen(
             title = { Text("Remove exercise and sets?") },
             text = { Text("This removes ${sets.size} logged sets from this workout.") },
             confirmButton = {
-                TextButton(onClick = {
+                FluidTextButton(onClick = {
                     confirmRemove = false
                     scope.launch { repository.removeExercise(item); onBack() }
                 }) { Text("Remove") }
             },
-            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
+            dismissButton = { FluidTextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
         )
     }
 }

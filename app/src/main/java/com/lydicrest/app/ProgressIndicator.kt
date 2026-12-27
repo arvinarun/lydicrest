@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun ProgressIndicator(completed: Int, minimum: Int, modifier: Modifier = Modifier) {
-    val ratio by animateFloatAsState(if (minimum > 0) completed.toFloat() / minimum else 0f, tween(320), label = "Target")
+    val ratio by animateFloatAsState(if (minimum > 0) completed.toFloat() / minimum else 0f, tween(255, easing = glide), label = "Target")
     val percentage = if (minimum > 0) (completed.toLong() * 100) / minimum else 0
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val fillColor = MaterialTheme.colorScheme.primary

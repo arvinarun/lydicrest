@@ -1,7 +1,6 @@
 package com.lydicrest.app
 
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.animation.AnimatedVisibility
 
 import androidx.compose.foundation.layout.Arrangement
@@ -12,11 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -80,7 +77,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TextButton(onClick = {
+                FluidTextButton(onClick = {
                     val nextUnit = if (unit == "kg") "lb" else "kg"
                     input.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
                         ?.let { input = convertWeight(it, unit, nextUnit).toString() }
@@ -96,10 +93,10 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(
+                FluidButton(
                     onClick = {
-                        val value = weight ?: return@Button
-                        val selectedDate = date ?: return@Button
+                        val value = weight ?: return@FluidButton
+                        val selectedDate = date ?: return@FluidButton
                         val selectedUnit = unit
                         val epochMs = selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
                         scope.launch {
@@ -133,7 +130,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                     Text(DateTimeFormatter.ofPattern("d MMM yyyy").format(
                         Instant.ofEpochMilli(entry.recordedAtEpochMs).atZone(ZoneId.systemDefault()),
                     ))
-                    TextButton(onClick = {
+                    FluidTextButton(onClick = {
                         editing = !editing
                         confirmDelete = false
                         editText = entry.weightValue.toString()
@@ -151,7 +148,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        TextButton(onClick = {
+                        FluidTextButton(onClick = {
                             val nextUnit = if (editUnit == "kg") "lb" else "kg"
                             editText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
                                 ?.let { editText = convertWeight(it, editUnit, nextUnit).toString() }
@@ -165,10 +162,10 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Button(
+                        FluidButton(
                             onClick = {
-                                val value = editWeight ?: return@Button
-                                val selectedDate = editDate ?: return@Button
+                                val value = editWeight ?: return@FluidButton
+                                val selectedDate = editDate ?: return@FluidButton
                                 val selectedUnit = editUnit
                                 val oldDate = Instant.ofEpochMilli(entry.recordedAtEpochMs).atZone(ZoneId.systemDefault()).toLocalDate()
                                 val epochMs = if (selectedDate == oldDate) entry.recordedAtEpochMs else
@@ -178,13 +175,13 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                             },
                             enabled = editWeight != null && editWeight.isFinite() && editWeight > 0 && editDate != null,
                         ) { Text("Save") }
-                        TextButton(onClick = { confirmDelete = true }) { Text("Delete entry") }
+                        FluidTextButton(onClick = { confirmDelete = true }) { Text("Delete entry") }
                         if (confirmDelete) {
                             Text("Delete this bodyweight entry?")
-                            TextButton(onClick = {
+                            FluidTextButton(onClick = {
                                 scope.launch { repository.delete(entry); feedback = "Entry removed" }
                             }) { Text("Confirm delete") }
-                            TextButton(onClick = { confirmDelete = false }) { Text("Keep entry") }
+                            FluidTextButton(onClick = { confirmDelete = false }) { Text("Keep entry") }
                         }
                         }
                     }

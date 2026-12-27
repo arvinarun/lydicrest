@@ -24,7 +24,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -81,7 +80,7 @@ fun LibraryManagerScreen(
                 Heading("Library", "Exercises & targets")
                 OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
                     singleLine = true, label = { Text("Find an exercise or target") },
-                    trailingIcon = { if (search.isNotEmpty()) TextButton({ search = "" }) { Text("Clear") } })
+                    trailingIcon = { if (search.isNotEmpty()) FluidTextButton({ search = "" }) { Text("Clear") } })
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(filter == null, { filter = null }, { Text("All") })
                     groups.forEach { group ->
@@ -102,7 +101,7 @@ fun LibraryManagerScreen(
             item(key = "group_${group.id}") {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(group.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = { categoryDraft = CategoryDraft(null, group.id) }) { Text("Add target") }
+                    FluidTextButton(onClick = { categoryDraft = CategoryDraft(null, group.id) }) { Text("Add target") }
                 }
             }
             items(visible.filter { it.muscleGroupId == group.id }, key = { it.id }) { category ->
@@ -113,20 +112,20 @@ fun LibraryManagerScreen(
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Row(Modifier.horizontalScroll(rememberScrollState())) {
-                            TextButton(onClick = { categoryDraft = CategoryDraft(category, group.id) }) { Text("Edit") }
-                            TextButton(onClick = { scope.launch { repository.setCategoryArchived(category, !category.archived) } }) {
+                            FluidTextButton(onClick = { categoryDraft = CategoryDraft(category, group.id) }) { Text("Edit") }
+                            FluidTextButton(onClick = { scope.launch { repository.setCategoryArchived(category, !category.archived) } }) {
                                 Text(if (category.archived) "Restore" else "Archive")
                             }
                             if (!category.archived) {
-                                TextButton(onClick = { exerciseDraft = ExerciseDraft(null, category.id) }) { Text("Add exercise") }
+                                FluidTextButton(onClick = { exerciseDraft = ExerciseDraft(null, category.id) }) { Text("Add exercise") }
                             }
                         }
                         exercises.filter { it.categoryId == category.id && (showArchived || !it.archived) }.forEach { exercise ->
                             HorizontalDivider()
                             Text(exercise.name + if (exercise.archived) " · archived" else "")
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                TextButton(onClick = { exerciseDraft = ExerciseDraft(exercise, category.id) }) { Text("Edit") }
-                                TextButton(onClick = { scope.launch { repository.setExerciseArchived(exercise, !exercise.archived) } }) {
+                                FluidTextButton(onClick = { exerciseDraft = ExerciseDraft(exercise, category.id) }) { Text("Edit") }
+                                FluidTextButton(onClick = { scope.launch { repository.setExerciseArchived(exercise, !exercise.archived) } }) {
                                     Text(if (exercise.archived) "Restore" else "Archive")
                                 }
                             }
@@ -192,7 +191,7 @@ private fun CategoryEditorDialog(
                     singleLine = true,
                 )
                 Box {
-                    TextButton(onClick = { groupMenu = true }) {
+                    FluidTextButton(onClick = { groupMenu = true }) {
                         Text("Group: ${groups.firstOrNull { it.id == groupId }?.name ?: groupId}")
                     }
                     DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
@@ -209,12 +208,12 @@ private fun CategoryEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            FluidTextButton(
                 onClick = { onSave(groupId, name.trim(), minimum ?: 0, anchor, skill) },
                 enabled = name.isNotBlank() && minimum != null && minimum >= 0,
             ) { Text("Save") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { FluidTextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -239,7 +238,7 @@ private fun ExerciseEditorDialog(
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Exercise name") }, singleLine = true)
                 Box {
-                    TextButton(onClick = { categoryMenu = true }) {
+                    FluidTextButton(onClick = { categoryMenu = true }) {
                         Text("Target: ${categories.firstOrNull { it.id == categoryId }?.name ?: "Choose"}")
                     }
                     DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
@@ -253,7 +252,7 @@ private fun ExerciseEditorDialog(
                     }
                 }
                 Box {
-                    TextButton(onClick = { measurementMenu = true }) {
+                    FluidTextButton(onClick = { measurementMenu = true }) {
                         Text("Set format: ${measurementTypes.firstOrNull { it.first == measurement }?.second ?: measurement}")
                     }
                     DropdownMenu(expanded = measurementMenu, onDismissRequest = { measurementMenu = false }) {
@@ -268,10 +267,10 @@ private fun ExerciseEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(categoryId, name.trim(), measurement) }, enabled = name.isNotBlank() && categories.any { it.id == categoryId }) {
+            FluidTextButton(onClick = { onSave(categoryId, name.trim(), measurement) }, enabled = name.isNotBlank() && categories.any { it.id == categoryId }) {
                 Text("Save")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { FluidTextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

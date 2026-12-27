@@ -53,8 +53,8 @@ internal fun LydicrestScreen(database: AppDatabase) {
         MaterialTheme(colorScheme = palette) {
             Surface(Modifier.fillMaxSize()) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (failed) Button(onClick = { failed = false }) { Text("Couldn’t open training data · Retry") }
-                    else CircularProgressIndicator()
+                    if (failed) FluidButton(onClick = { failed = false }) { Text("Couldn’t open training data · Retry") }
+                    else StartupPlaceholder()
                 }
             }
         }
@@ -92,7 +92,7 @@ internal fun LydicrestScreen(database: AppDatabase) {
     MaterialTheme(colorScheme = palette, typography = typeScale, shapes = forms) {
         CompositionLocalProvider(LocalDefaultWeightUnit provides (defaultWeightUnit ?: "kg")) {
             Box(Modifier.fillMaxSize().background(Ink)) {
-                Atmosphere()
+                Atmosphere(page, activeWorkout != null)
                 Scaffold(containerColor = Color.Transparent, bottomBar = {
                     if (activeWorkout == null && page in Page.tabs) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -117,8 +117,7 @@ internal fun LydicrestScreen(database: AppDatabase) {
                         } else AnimatedContent(
                             targetState = page, modifier = frame, label = "Page",
                             transitionSpec = {
-                                (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 60 })
-                                    .togetherWith(fadeOut(tween(110)))
+                                (fadeIn(tween(95, easing = glide)) togetherWith fadeOut(tween(65))).using(null)
                             }
                         ) { screen ->
                             val content: @Composable () -> Unit = {
@@ -163,7 +162,7 @@ private fun Dashboard(
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val stack = maxWidth < 290.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val settings: @Composable () -> Unit = {
-                    TextButton(onClick = { go(Page.Settings) }, modifier = Modifier.glass(RoundedCornerShape(24.dp))) {
+                    FluidTextButton(onClick = { go(Page.Settings) }, modifier = Modifier.glass(RoundedCornerShape(24.dp))) {
                         Text("Settings")
                     }
                 }
@@ -190,7 +189,7 @@ private fun Dashboard(
                         }
                         WeekDial(total, goal)
                     }
-                    Button(onClick = { go(Page.Select) }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+                    FluidButton(onClick = { go(Page.Select) }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
                         Text("Start workout   →")
                     }
                 }
@@ -199,7 +198,7 @@ private fun Dashboard(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf(Page.Weight, Page.Backup).forEach { target ->
-                    OutlinedButton({ go(target) }, Modifier.weight(1f).heightIn(min = 50.dp),
+                    FluidOutlinedButton({ go(target) }, Modifier.weight(1f).heightIn(min = 50.dp),
                         contentPadding = PaddingValues(8.dp)) { Text(target.title) }
                 }
             }
@@ -218,11 +217,11 @@ private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exer
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(group.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Less  −" else "Details  +") }
+                FluidTextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Less  −" else "Details  +") }
             }
             ProgressIndicator(categories.sumOf { weeklyCounts[it.id] ?: 0 }, categories.sumOf { it.weeklyMinimum })
-            AnimatedVisibility(expanded, enter = fadeIn(tween(160)) + expandVertically(tween(220)),
-                exit = fadeOut(tween(110)) + shrinkVertically(tween(170))) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { categories.forEach { category ->
+            AnimatedVisibility(expanded, enter = fadeIn(tween(125)) + expandVertically(tween(205, easing = glide)),
+                exit = fadeOut(tween(85)) + shrinkVertically(tween(150, easing = glide))) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { categories.forEach { category ->
                 Column {
                     val qualifier = when {
                         category.isSkill -> " · skill"

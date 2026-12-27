@@ -13,7 +13,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,19 +67,19 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
         AlertDialog(onDismissRequest = { pending = null },
             title = { Text(if (remove) "Remove set $number?" else "Change set format?") },
             text = { Text("This clears the values for set $number.") },
-            confirmButton = { TextButton({
+            confirmButton = { FluidTextButton({
                 pending = null
                 if (remove) scope.launch { repository.removeSet(set) } else switchFormat(action)
             }) { Text(if (remove) "Remove" else "Change format", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton({ pending = null }) { Text("Cancel") } })
+            dismissButton = { FluidTextButton({ pending = null }) { Text("Cancel") } })
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Caption("Set $number" + if (set.completedAtEpochMs > 0) "  ·  Saved" else "  ·  Draft")
-            TextButton(onClick = { pending = "remove" }) { Text("Remove") }
+            FluidTextButton(onClick = { pending = "remove" }) { Text("Remove") }
         }
         Box {
-        TextButton(onClick = { expanded = true }) {
+        FluidTextButton(onClick = { expanded = true }) {
             Text((measurementTypes.firstOrNull { it.first == type }?.second ?: "Choose measurement") + "  ▾")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -98,7 +97,7 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
         }
 
         if (type == "WEIGHT_REPS" || type == "ADDED_WEIGHT_REPS" || type == "WEIGHT_TIME") {
-            TextButton(onClick = {
+            FluidTextButton(onClick = {
                 val nextUnit = if (weightUnit == "kg") "lb" else "kg"
                 weightText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
                     ?.let { weightText = convertWeight(it, weightUnit, nextUnit).toString() }

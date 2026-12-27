@@ -42,7 +42,7 @@ internal val palette = darkColorScheme(
 )
 private val base = Typography()
 private val editorial = base.headlineLarge.copy(
-    fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
+    fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
     fontSize = 34.sp, lineHeight = 41.sp, letterSpacing = (-1).sp
 )
 internal val typeScale = Typography(
@@ -67,21 +67,21 @@ internal val forms = Shapes(
 internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Column(modifier.fillMaxWidth().clip(shape)
-        .background(Brush.linearGradient(listOf(Color(0xEC302B29), Color(0xF51C1B1D))))
-        .border(1.dp, Brush.linearGradient(listOf(Color(0x36FFE0C3), Color(0x0AFFFFFF))), shape)
-        .animateContentSize(tween(190)), content = content)
+        .background(Brush.linearGradient(listOf(Color(0xCE302B29), Color(0xE91C1B1D))))
+        .border(1.dp, Brush.linearGradient(listOf(Color(0x21FFE0C3), Color(0x0AFFFFFF))), shape),
+        content = content)
 }
 
 @Composable
 internal fun Caption(label: String) {
-    Text(label.uppercase(), color = Latte, fontFamily = FontFamily.Monospace,
-        letterSpacing = 1.1.sp, style = MaterialTheme.typography.labelMedium)
+    Text(label.uppercase(), color = Latte, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium,
+        letterSpacing = 1.sp, style = MaterialTheme.typography.labelMedium)
 }
 
 @Composable
 internal fun Heading(title: String, section: String, back: (() -> Unit)? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (back != null) TextButton(onClick = back) { Text("←  Back") }
+        if (back != null) FluidTextButton(onClick = back) { Text("←  Back") }
         Caption(section)
         Text(title, style = MaterialTheme.typography.headlineMedium)
     }
@@ -108,7 +108,7 @@ internal enum class Page(val title: String) {
 
 @Composable
 internal fun WeekDial(done: Int, goal: Int) {
-    val fraction by animateFloatAsState(if (goal > 0) done.toFloat() / goal else 0f, tween(380), label = "Sets")
+    val fraction by animateFloatAsState(if (goal > 0) done.toFloat() / goal else 0f, tween(285, easing = glide), label = "Sets")
     Box(Modifier.size(106.dp).clip(RoundedCornerShape(50))
         .background(Brush.radialGradient(listOf(Color(0xE7201D1D), Color(0xBB211815)))),
         contentAlignment = Alignment.Center) {

@@ -43,7 +43,7 @@ internal fun TabRail(
     sharedPosition: (() -> Float)? = null,
     icon: (@Composable (Int, Color) -> Unit)? = null
 ) {
-    val position = animateFloatAsState(selected.toFloat(), tween(230), label = "Lens position")
+    val position = animateFloatAsState(if (sharedPosition == null) selected.toFloat() else 0f, tween(185, easing = glide), label = "Lens position")
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val shape = RoundedCornerShape(30.dp)
     Box(modifier.shadow(10.dp, shape).glass(shape).padding(5.dp)) {
@@ -59,12 +59,17 @@ internal fun TabRail(
                 val source = remember { MutableInteractionSource() }
                 val held by source.collectIsPressedAsState()
                 val hover by source.collectIsHoveredAsState()
-                val scale = animateFloatAsState(if (held) .94f else 1f, tween(100), label = "Press")
+                val scale = animateFloatAsState(if (held) .967f else 1f, tween(if (held) 60 else 150, easing = glide), label = "Press")
+                val wash by animateColorAsState(when {
+                    held -> Color(0x20FFE1BE)
+                    hover -> Color(0x12FFFFFF)
+                    else -> Color.Transparent
+                }, tween(95), label = "Glass reflection")
                 val active = selected == index
-                val tint by animateColorAsState(if (active) Cream else Mist, tween(160), label = "Tab ink")
+                val tint by animateColorAsState(if (active) Cream else Mist, tween(115), label = "Tab ink")
                 Column(Modifier.weight(1f).graphicsLayer { scaleX = scale.value; scaleY = scale.value }
                     .clip(RoundedCornerShape(25.dp))
-                    .background(if (hover) Color(0x12FFFFFF) else Color.Transparent)
+                    .background(wash)
                     .selectable(active, interactionSource = source, indication = LocalIndication.current,
                         role = Role.Tab, onClick = { if (!active) select(index) })
                     .heightIn(min = 48.dp).padding(vertical = 8.dp),

@@ -2,7 +2,6 @@ package com.lydicrest.app
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.LinearProgressIndicator
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,11 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,9 +115,9 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Caption("Full backup")
                 Text("Save workouts, bodyweight, settings and your library in one JSON file.")
-                Button({ backupLauncher.launch("lydicrest-full-backup.json") }, Modifier.fillMaxWidth(),
+                FluidButton({ backupLauncher.launch("lydicrest-full-backup.json") }, Modifier.fillMaxWidth(),
                     enabled = !busy) { Text("Create full backup") }
-                OutlinedButton({ restoreLauncher.launch(arrayOf("application/json", "text/plain")) },
+                FluidOutlinedButton({ restoreLauncher.launch(arrayOf("application/json", "text/plain")) },
                     Modifier.fillMaxWidth(), enabled = !busy) { Text("Restore backup") }
             }
         }
@@ -128,10 +125,10 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Caption("Spreadsheets")
                 Text("For analysis only. Use a full backup to restore the app.", color = Mist)
-                OutlinedButton({ xlsxLauncher.launch("lydicrest-history.xlsx") }, Modifier.fillMaxWidth(),
+                FluidOutlinedButton({ xlsxLauncher.launch("lydicrest-history.xlsx") }, Modifier.fillMaxWidth(),
                     enabled = !busy) { Text("Excel workbook") }
-                TextButton({ workoutsLauncher.launch("lydicrest-workouts.csv") }, enabled = !busy) { Text("Workouts · CSV") }
-                TextButton({ bodyweightLauncher.launch("lydicrest-bodyweight.csv") }, enabled = !busy) { Text("Bodyweight · CSV") }
+                FluidTextButton({ workoutsLauncher.launch("lydicrest-workouts.csv") }, enabled = !busy) { Text("Workouts · CSV") }
+                FluidTextButton({ bodyweightLauncher.launch("lydicrest-bodyweight.csv") }, enabled = !busy) { Text("Bodyweight · CSV") }
             }
         }
     }
@@ -149,7 +146,7 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                FluidTextButton(onClick = {
                     restoreUri = null
                     restoreSummary = null
                     scope.launch {
@@ -163,7 +160,7 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
                     }
                 }) { Text("Replace data") }
             },
-            dismissButton = { TextButton(onClick = { restoreUri = null; restoreSummary = null }) { Text("Cancel") } },
+            dismissButton = { FluidTextButton(onClick = { restoreUri = null; restoreSummary = null }) { Text("Cancel") } },
         )
     }
 }

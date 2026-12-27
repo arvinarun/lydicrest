@@ -1,4 +1,12 @@
-# Lydicrest 0.9.1 verification handoff
+# Lydicrest 0.9.2 verification handoff
+
+## Motion pass
+
+Motion.kt adds shared Material button feedback and a startup skeleton after 140 ms. Glass.kt handles lens travel and reflections. Atmosphere.kt animates two radial gradients on graphics layers for up to 6.8 seconds after navigation. Design.kt keeps the serif wordmark separate from sans-serif headings. Panel resizing is now limited to explicit expanding sections. MainActivity.kt uses a short fade without page movement.
+
+Local checks passed for Kotlin syntax across 39 files and the existing 19 standalone JVM tests. The latter reran the previously compiled pure logic suite. All 71 button calls retained the same filled, outlined or text style. These checks do not compile Compose or measure responsiveness.
+
+Run the Android build and device steps below next. MotionTest covers delayed startup feedback and button release and disable behaviour. NavigationTest includes a second tab tap during a transition. Both require an Android test device. Compare scrolling and frame timing against 0.9.1 with the same history data while the light moves and after it settles. Check animations disabled, rapid switching, press cancellation by scrolling, mouse hover, keyboard focus and expansion at large text sizes.
 
 ## Espresso refinement
 

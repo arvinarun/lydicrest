@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -116,8 +115,8 @@ fun ProgressScreen(
                     val monthlyWorkouts = finishedWorkouts.filter { it.startedAtEpochMs >= month.startEpochMs && it.startedAtEpochMs < month.endEpochMs }
                     Caption("Monthly totals")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { monthOffset-- }) { Text("Previous") }
-                        TextButton(onClick = { monthOffset++ }, enabled = monthOffset < 0) { Text("Next") }
+                        FluidTextButton(onClick = { monthOffset-- }) { Text("Previous") }
+                        FluidTextButton(onClick = { monthOffset++ }, enabled = monthOffset < 0) { Text("Next") }
                     }
                     Text(DateTimeFormatter.ofPattern("MMMM yyyy").format(monthInstant.atZone(ZoneId.systemDefault())),
                         style = MaterialTheme.typography.headlineMedium)
@@ -161,7 +160,7 @@ fun ProgressScreen(
                             Text("Selected month · ${categories.filter { it.muscleGroupId == group.id }.sumOf { monthlyByCategory[it.id] ?: 0 }} sets")
                             if (expanded) categories.filter { it.muscleGroupId == group.id }.forEach { target ->
                                 exercises.filter { it.categoryId == target.id }.forEach { exercise ->
-                                    TextButton(onClick = { selectedExerciseId = exercise.id }) { Text(exercise.name) }
+                                    FluidTextButton(onClick = { selectedExerciseId = exercise.id }) { Text(exercise.name) }
                                 }
                             }
                         }

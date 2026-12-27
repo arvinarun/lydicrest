@@ -4,10 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.animation.core.*
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
@@ -16,14 +17,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun Atmosphere() {
+internal fun Atmosphere(page: Page, training: Boolean) {
+    // One slow drift on arrival, then settle. No repeating work while reading or logging.
+    val light = remember { Animatable(0f) }
+    LaunchedEffect(page, training) {
+        light.animateTo(when {
+            training -> .32f
+            page == Page.Home -> 1f
+            page == Page.Progress -> .7f
+            page == Page.History -> .18f
+            else -> .48f
+        }, tween(6800, easing = FastOutSlowInEasing))
+    }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
         listOf(Color(0xFF32231D), Color(0xFF171516), Ink, Color(0xFF1D1918))
     ))) {
-        // Radial falloff also works on devices without platform blur.
-        Box(Modifier.align(Alignment.TopEnd).size(310.dp).blur(30.dp)
+        Box(Modifier.align(Alignment.TopEnd).size(310.dp).graphicsLayer {
+            translationX = -size.width * .24f * light.value
+            translationY = size.height * .12f * light.value
+            alpha = .7f + .3f * light.value
+        }
             .background(Brush.radialGradient(listOf(Color(0x33C88048), Color.Transparent))))
-        Box(Modifier.align(Alignment.BottomStart).size(250.dp).blur(24.dp)
+        Box(Modifier.align(Alignment.BottomStart).size(250.dp).graphicsLayer {
+            translationX = size.width * .3f * (1f - light.value)
+        }
             .background(Brush.radialGradient(listOf(Color(0x24BB6A3E), Color.Transparent))))
     }
 }
@@ -34,7 +51,7 @@ internal fun Wordmark() {
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Crest(Modifier.size(30.dp))
         Text("Lydicrest", style = MaterialTheme.typography.headlineLarge,
-            fontStyle = FontStyle.Italic, letterSpacing = (-1.35).sp)
+            fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, letterSpacing = (-1.35).sp)
     }
 }
 
