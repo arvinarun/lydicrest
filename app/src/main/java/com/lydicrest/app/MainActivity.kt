@@ -2,6 +2,7 @@ package com.lydicrest.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +87,19 @@ private fun LydicrestScreen(database: AppDatabase) {
     var showExport by remember { mutableStateOf(false) }
     var showProgress by remember { mutableStateOf(false) }
     var selectedWorkoutId by remember { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = activeWorkout == null &&
+        (selectedWorkoutId != null || showHistory || showBodyweight || showLibraryManager || showExport || showProgress || selecting)) {
+        when {
+            selectedWorkoutId != null -> selectedWorkoutId = null
+            showHistory -> showHistory = false
+            showBodyweight -> showBodyweight = false
+            showLibraryManager -> showLibraryManager = false
+            showExport -> showExport = false
+            showProgress -> showProgress = false
+            selecting -> selecting = false
+        }
+    }
 
     MaterialTheme(colorScheme = LydicrestColors) {
         Scaffold { padding ->
@@ -198,11 +213,15 @@ private fun LydicrestScreen(database: AppDatabase) {
 
 @Composable
 private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exercises: List<Exercise>, weeklyCounts: Map<String, Int>) {
+    var expanded by remember(group.id) { mutableStateOf(false) }
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(group.name, style = MaterialTheme.typography.titleLarge)
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(group.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide exercises" else "Show exercises") }
+            }
             ProgressIndicator(categories.sumOf { weeklyCounts[it.id] ?: 0 }, categories.sumOf { it.weeklyMinimum })
-            categories.forEach { category ->
+            if (expanded) categories.forEach { category ->
                 Column {
                     val qualifier = when {
                         category.isSkill -> " · skill"

@@ -1,5 +1,6 @@
 package com.lydicrest.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,6 +56,7 @@ fun ProgressScreen(
     val monthlyCounts by remember(database, month) { dao.observeWeeklyCategoryCounts(month.startEpochMs, month.endEpochMs) }
         .collectAsState(initial = emptyList())
     var selectedExerciseId by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = selectedExerciseId != null) { selectedExerciseId = null }
     val weeklyByCategory = weeklyCounts.associate { it.categoryId to it.completedSets }
     val monthlyByCategory = monthlyCounts.associate { it.categoryId to it.completedSets }
 

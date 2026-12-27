@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.lydicrest.app.data.AppDatabase
 import com.lydicrest.app.data.CsvExporter
 import com.lydicrest.app.data.BackupRepository
+import com.lydicrest.app.data.BackupSummary
 import com.lydicrest.app.data.XlsxExporter
 import kotlinx.coroutines.launch
 
@@ -36,6 +39,7 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
+    var restoreSummary by remember { mutableStateOf<BackupSummary?>(null) }
     val workoutsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch {
             message = "Exporting workouts…"
@@ -83,10 +87,23 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
         }
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        restoreUri = uri
+        if (uri != null) scope.launch {
+            message = "Checking backup…"
+            try {
+                val summary = backup.inspect(uri)
+                restoreSummary = summary
+                restoreUri = uri
+                message = ""
+            } catch (error: Exception) {
+                restoreSummary = null
+                restoreUri = null
+                message = "Invalid backup: ${error.localizedMessage ?: "Could not read file"}"
+            }
+        }
     }
 
-    Column(modifier = modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Data & backup", style = MaterialTheme.typography.headlineMedium)
         TextButton(onClick = onBack) { Text("Back") }
         Button(onClick = { workoutsLauncher.launch("lydicrest-workouts.csv") }) { Text("Export workouts CSV") }
@@ -98,13 +115,21 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
     }
 
     restoreUri?.let { selectedUri ->
+        val summary = restoreSummary ?: return@let
         AlertDialog(
-            onDismissRequest = { restoreUri = null },
+            onDismissRequest = { restoreUri = null; restoreSummary = null },
             title = { Text("Replace all local data?") },
-            text = { Text("This restore replaces the current workouts, exercise library, and bodyweight history with the selected backup. Make a backup of current data first if you need it.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Selected backup: ${summary.workouts} workouts, ${summary.completedSets} completed sets, ${summary.bodyweightEntries} bodyweight entries, and ${summary.exercises} exercises.")
+                    if (summary.hasActiveWorkout) Text("The backup includes a paused active workout.")
+                    Text("Restoring replaces all current workouts, exercise library entries, and bodyweight history. Create a backup of current data first if you need it.")
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     restoreUri = null
+                    restoreSummary = null
                     scope.launch {
                         message = "Restoring backup…"
                         message = try {
@@ -116,7 +141,7 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
                     }
                 }) { Text("Replace data") }
             },
-            dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { restoreUri = null; restoreSummary = null }) { Text("Cancel") } },
         )
     }
 }

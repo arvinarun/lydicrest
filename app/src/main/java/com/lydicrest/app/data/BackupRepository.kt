@@ -40,21 +40,19 @@ class BackupRepository(private val database: AppDatabase, private val resolver: 
         stream.use { it.write(bytes) }
     }
 
+    suspend fun inspect(uri: Uri): BackupSummary = withContext(Dispatchers.IO) {
+        val data = readValidated(uri)
+        BackupSummary(
+            workouts = data.workouts.size,
+            completedSets = data.sets.count { it.completedAtEpochMs > 0 },
+            bodyweightEntries = data.bodyweight.size,
+            exercises = data.exercises.size,
+            hasActiveWorkout = data.workouts.any { it.finishedAtEpochMs == null },
+        )
+    }
+
     suspend fun restoreReplacingAll(uri: Uri) = withContext(Dispatchers.IO) {
-        val stream = resolver.openInputStream(uri) ?: throw IOException("Could not open backup file")
-        val bytes = stream.use { input ->
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                if (output.size() + count > 50_000_000) throw IOException("Backup file is too large")
-                output.write(buffer, 0, count)
-            }
-            output.toByteArray()
-        }
-        val data = decode(JSONObject(String(bytes, StandardCharsets.UTF_8)))
-        validate(data)
+        val data = readValidated(uri)
         val dao = database.dao()
         database.withTransaction {
             dao.clearLoggedSets()
@@ -76,9 +74,35 @@ class BackupRepository(private val database: AppDatabase, private val resolver: 
             dao.restoreBodyweightEntries(data.bodyweight)
         }
     }
+
+    private fun readValidated(uri: Uri): BackupData {
+        val stream = resolver.openInputStream(uri) ?: throw IOException("Could not open backup file")
+        val bytes = stream.use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (output.size() + count > 50_000_000) throw IOException("Backup file is too large")
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+        val data = decode(JSONObject(String(bytes, StandardCharsets.UTF_8)))
+        validateBackup(data)
+        return data
+    }
 }
 
-private data class BackupData(
+data class BackupSummary(
+    val workouts: Int,
+    val completedSets: Int,
+    val bodyweightEntries: Int,
+    val exercises: Int,
+    val hasActiveWorkout: Boolean,
+)
+
+internal data class BackupData(
     val groups: List<MuscleGroup>,
     val categories: List<TargetCategory>,
     val exercises: List<Exercise>,
@@ -177,7 +201,7 @@ private fun decode(root: JSONObject): BackupData {
     )
 }
 
-private fun validate(data: BackupData) {
+internal fun validateBackup(data: BackupData) {
     require(data.groups.isNotEmpty()) { "Backup has no muscle groups" }
     fun <T> unique(items: List<T>, id: (T) -> String) = require(items.map(id).distinct().size == items.size) {
         "Backup contains duplicate IDs"
@@ -199,8 +223,15 @@ private fun validate(data: BackupData) {
     require(data.workoutGroups.all { it.workoutId in workoutIds && it.muscleGroupId in groupIds })
     require(data.workoutExercises.all { it.workoutId in workoutIds })
     require(data.sets.all { it.workoutExerciseId in workoutExerciseIds })
+    require(data.workouts.all { it.startedAtEpochMs > 0 && it.elapsedBeforeRunMs >= 0 &&
+        (it.finishedAtEpochMs == null || it.finishedAtEpochMs >= it.startedAtEpochMs) &&
+        (!it.timerRunning || (it.finishedAtEpochMs == null && it.timerRunStartedAtEpochMs != null)) })
+    require(data.sets.all { it.completedAtEpochMs >= 0 &&
+        (it.completedAtEpochMs == 0L || it.hasRequiredValues()) &&
+        (it.weightUnit == null || it.weightUnit == "kg" || it.weightUnit == "lb") })
     require(data.sets.all { it.weightValue == null || (it.weightValue.isFinite() && it.weightValue >= 0) })
-    require(data.bodyweight.all { it.weightValue.isFinite() && it.weightValue > 0 })
+    require(data.bodyweight.all { it.recordedAtEpochMs > 0 && it.weightValue.isFinite() && it.weightValue > 0 &&
+        (it.weightUnit == "kg" || it.weightUnit == "lb") })
     require(data.workouts.count { it.finishedAtEpochMs == null } <= 1) { "Backup contains multiple active workouts" }
 }
 

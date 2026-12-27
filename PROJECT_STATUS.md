@@ -19,6 +19,8 @@ Updated: 2026-12-27
 - Added kg/lb selection for weight and bodyweight entries, with conversion of an entered value when toggled (pending CI and device testing).
 - Added dated bodyweight entry and editing, plus deletion with confirmation (pending CI and device testing).
 - Added a compact home layout with an overall weekly set total and direct access to progress, history, library, bodyweight, and backup (pending CI and device testing).
+- Added collapsible home library cards and Android Back navigation through subpages and edit views (pending CI and device testing).
+- Added a validated restore preview with workout, set, exercise, and bodyweight counts before replacing local data (pending CI and device testing).
 
 ## Repository handoff
 
@@ -27,15 +29,14 @@ Updated: 2026-12-27
 
 ## Verification
 
-- GitHub Actions passed unit tests and built debug APKs through commit `26b50f0`. The newest local progress and weight-unit changes have not run in CI yet.
-- Device install and behavior test pending. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
+- GitHub Actions runs unit tests and builds a debug APK on pushes. The user handles commits and pushes; current source changes still need a build.
+- The user confirmed the earlier debug APK installed and opened on their phone. Workout behavior, backup/restore, and later changes still need device testing. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
 
 ## Next tasks
 
-1. Run CI on the newest local commits and review the phone smoke test.
-2. Diagnose the phone install or launch failure reported for the earlier debug APK.
-3. Refine completed workout editing and weight-unit handling from device feedback.
-4. Establish the private stable signing key, then test backup/restore and in-place APK upgrades with existing workout history.
+1. Test the full workout flow on a phone, including restart recovery and completed workout editing.
+2. Test backup/restore and exports on a device.
+3. Establish the private stable signing key, then test in-place APK upgrades with existing workout history.
 
 ## Technical decisions
 
@@ -47,13 +48,13 @@ Updated: 2026-12-27
 - Week boundaries use the device's local Monday-to-Sunday calendar; counts use set completion timestamps.
 - Library entries are archived instead of physically deleted. Workout exercise rows keep name/category/group snapshots.
 - CI can use a stable keystore from four GitHub Actions secrets; without them, it still produces a temporary-key debug APK. The private key is not committed.
-- Full restore validates a backup before clearing data, then replaces all tables in a single transaction. Backups capture an active timer as paused.
+- Full restore validates a backup before clearing data, previews its contents, then replaces all tables in a single transaction. Backups capture an active timer as paused.
 
 ## Known limitations
 
 - Monthly totals can be browsed month by month; a longer trend visualization is not yet included.
 - Personal records use best logged values within compatible measurement formats. Weighted sets compare load first, then reps or time, without estimated strength calculations.
 - App/device restart recovery and current screen flows need device testing.
-- The newest progress and weight-unit changes have not been compiled. The user reported that an earlier APK did not run; the failure mode is being investigated.
+- The latest UI and bodyweight changes still need a build and device test.
 - Local Gradle wrapper generation and Android builds require a machine with the Android toolchain; CI can build without a wrapper.
 - CI's default debug signing key changes between runners; do not rely on these APKs for in-place updates until stable signing is configured.

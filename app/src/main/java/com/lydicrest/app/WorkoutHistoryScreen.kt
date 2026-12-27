@@ -1,5 +1,6 @@
 package com.lydicrest.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -88,6 +89,7 @@ fun WorkoutDetailScreen(
     val performance by remember(database) { dao.observePerformance() }.collectAsState(initial = emptyList())
     val repository = remember(database) { WorkoutRepository(database) }
     var editing by remember(workoutId) { mutableStateOf(false) }
+    BackHandler(enabled = editing) { editing = false }
     val week = workout?.let { trainingWeek(Instant.ofEpochMilli(it.startedAtEpochMs), ZoneId.systemDefault()) }
     val weeklyCounts by remember(database, week) {
         dao.observeWeeklyCategoryCounts(week?.startEpochMs ?: 0, week?.endEpochMs ?: 0)
