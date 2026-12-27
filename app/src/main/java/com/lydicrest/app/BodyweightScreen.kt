@@ -113,7 +113,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                 ) { Text("Log bodyweight") }
             }
         }
-        if (feedback.isNotEmpty()) item { Text(feedback, color = Sage) }
+        if (feedback.isNotEmpty()) item { Text(feedback, color = Amber) }
         if (entries.isEmpty()) item { EmptyNote("No entries yet", "Log your first measurement above.") }
         else item { Caption("Measurement history") }
         items(entries, key = { it.id }) { entry ->

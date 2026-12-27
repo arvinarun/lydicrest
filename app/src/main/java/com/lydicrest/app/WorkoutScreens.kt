@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -143,6 +142,9 @@ fun ActiveWorkoutScreen(
     var confirmFinish by remember { mutableStateOf(false) }
     var selectedExerciseId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     var showPrevious by rememberSaveable(workout.id) { mutableStateOf(false) }
+    val tabPosition = androidx.compose.animation.core.animateFloatAsState(
+        if (showPrevious) 1f else 0f, androidx.compose.animation.core.tween(230), label = "Session tab"
+    )
     var previousWorkoutId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     BackHandler(enabled = selectedExerciseId != null) { selectedExerciseId = null }
     BackHandler(enabled = showPrevious && previousWorkoutId == null) { showPrevious = false }
@@ -179,6 +181,7 @@ fun ActiveWorkoutScreen(
             onBack = { showPrevious = false },
             onOpen = { previousWorkoutId = it },
             embeddedInWorkout = true,
+            tabPosition = { tabPosition.value },
             modifier = modifier,
         )
     } else if (focusedExercise != null) {
@@ -208,10 +211,7 @@ fun ActiveWorkoutScreen(
                     workout.timerRunning -> "Active workout"
                     else -> "Workout paused"
                 })
-                if (!editingCompleted) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = true, onClick = {}, label = { Text("Current") })
-                    FilterChip(selected = false, onClick = { showPrevious = true }, label = { Text("Previous") })
-                }
+                if (!editingCompleted) SessionTabs(previous = false, position = { tabPosition.value }) { showPrevious = true }
                 Text(formatDuration(workout.elapsedAt(now)), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.headlineLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (editingCompleted) {
@@ -356,7 +356,7 @@ private fun ExerciseEntryScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("← Exercises") }
-                    Text(formatDuration(workoutElapsedMs), color = Sage, fontFamily = FontFamily.Monospace)
+                    Text(formatDuration(workoutElapsedMs), color = Amber, fontFamily = FontFamily.Monospace)
                 }
                 Caption(item.categoryNameSnapshot)
                 Text(item.exerciseNameSnapshot, style = MaterialTheme.typography.headlineMedium)
@@ -395,7 +395,7 @@ private fun ExerciseEntryScreen(
                 if (set.completedAtEpochMs > 0 && index != sets.lastIndex && editingSet != set.id) {
                     Row(Modifier.fillMaxWidth().clickable { editingSet = set.id }.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text("✓  ${index + 1}", color = Sage)
+                        Text("✓  ${index + 1}", color = Amber)
                         Text(set.description(), Modifier.weight(1f).padding(horizontal = 14.dp))
                         Text("Edit", color = Latte)
                     }

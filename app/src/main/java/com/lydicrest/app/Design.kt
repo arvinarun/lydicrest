@@ -18,36 +18,44 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import kotlin.math.*
 
-internal val Sage = Color(0xFFB7D4AE)
-internal val Latte = Color(0xFFE3B995)
-internal val Mist = Color(0xFFBDC5B9)
-internal val Ink = Color(0xFF101410)
+internal val Amber = Color(0xFFF3B87B)
+internal val Latte = Color(0xFFE8CDB1)
+internal val Mist = Color(0xFFC9BEB6)
+internal val Ink = Color(0xFF100F10)
+internal val Cream = Color(0xFFFFF5E9)
 internal val palette = darkColorScheme(
-    primary = Sage, onPrimary = Ink, primaryContainer = Color(0xFF374C37),
-    onPrimaryContainer = Color(0xFFE4F5DB), secondary = Latte, onSecondary = Ink,
-    secondaryContainer = Color(0xFF48563D), onSecondaryContainer = Color(0xFFF1F7E5),
-    tertiary = Latte, background = Ink, onBackground = Color(0xFFF6F4EB),
-    surface = Color(0xFF191F1A), surfaceVariant = Color(0xFF394238),
-    onSurface = Color(0xFFF6F4EB), onSurfaceVariant = Mist,
-    surfaceContainerLowest = Ink, surfaceContainerLow = Color(0xFF1F2620),
-    surfaceContainer = Color(0xFF232922), surfaceContainerHigh = Color(0xFF2A3129),
-    surfaceContainerHighest = Color(0xFF343C32), surfaceTint = Sage,
-    outline = Color(0xFF818B7E), outlineVariant = Color(0xFF41493E)
+    primary = Amber, onPrimary = Color(0xFF271608), primaryContainer = Color(0xFF58351F),
+    onPrimaryContainer = Cream, secondary = Latte, onSecondary = Ink,
+    secondaryContainer = Color(0xFF4D3A30), onSecondaryContainer = Cream,
+    tertiary = Color(0xFFE49E73), onTertiary = Ink,
+    tertiaryContainer = Color(0xFF482C23), onTertiaryContainer = Cream,
+    background = Ink, onBackground = Cream,
+    surface = Color(0xFF1B1919), surfaceVariant = Color(0xFF443C39),
+    onSurface = Cream, onSurfaceVariant = Mist,
+    surfaceContainerLowest = Ink, surfaceContainerLow = Color(0xFF211F20),
+    surfaceContainer = Color(0xFF282425), surfaceContainerHigh = Color(0xFF302B2A),
+    surfaceContainerHighest = Color(0xFF393332), surfaceTint = Amber,
+    outline = Color(0xFF9C8F84), outlineVariant = Color(0xFF574B43),
+    inverseSurface = Cream, inverseOnSurface = Ink, inversePrimary = Color(0xFF79431C)
 )
 private val base = Typography()
+private val editorial = base.headlineLarge.copy(
+    fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal,
+    fontSize = 34.sp, lineHeight = 41.sp, letterSpacing = (-1).sp
+)
 internal val typeScale = Typography(
-    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Medium, letterSpacing = (-1).sp),
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Medium, letterSpacing = (-0.7).sp),
-    titleLarge = base.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium),
-    bodySmall = base.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
-    labelLarge = base.labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    headlineLarge = editorial,
+    headlineMedium = editorial.copy(fontSize = 29.sp, lineHeight = 36.sp, letterSpacing = (-0.6).sp),
+    headlineSmall = editorial.copy(fontSize = 24.sp, lineHeight = 31.sp, letterSpacing = (-0.4).sp),
+    titleLarge = base.titleLarge.copy(fontSize = 21.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp),
+    titleMedium = base.titleMedium.copy(fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = (-0.2).sp),
+    bodyLarge = base.bodyLarge.copy(letterSpacing = 0.sp, lineHeight = 24.sp),
+    bodyMedium = base.bodyMedium.copy(letterSpacing = 0.1.sp, lineHeight = 21.sp),
+    bodySmall = base.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.12.sp),
+    labelMedium = base.labelMedium.copy(letterSpacing = 0.2.sp),
+    labelLarge = base.labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
 )
 internal val forms = Shapes(
     extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(14.dp),
@@ -59,15 +67,15 @@ internal val forms = Shapes(
 internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Column(modifier.fillMaxWidth().clip(shape)
-        .background(Brush.linearGradient(listOf(Color(0xE62B332B), Color(0xF21A201B))))
-        .border(1.dp, Brush.linearGradient(listOf(Color(0x32F6FFDF), Color(0x0AFFFFFF))), shape)
+        .background(Brush.linearGradient(listOf(Color(0xEC302B29), Color(0xF51C1B1D))))
+        .border(1.dp, Brush.linearGradient(listOf(Color(0x36FFE0C3), Color(0x0AFFFFFF))), shape)
         .animateContentSize(tween(190)), content = content)
 }
 
 @Composable
 internal fun Caption(label: String) {
     Text(label.uppercase(), color = Latte, fontFamily = FontFamily.Monospace,
-        letterSpacing = 1.4.sp, style = MaterialTheme.typography.labelMedium)
+        letterSpacing = 1.1.sp, style = MaterialTheme.typography.labelMedium)
 }
 
 @Composable
@@ -99,60 +107,22 @@ internal enum class Page(val title: String) {
 }
 
 @Composable
-internal fun Dock(current: Page, go: (Page) -> Unit) {
-    Row(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
-        .widthIn(max = 600.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
-        .background(Color(0xED232A22)).border(1.dp, Color(0x33DBEED4), RoundedCornerShape(28.dp))
-        .padding(5.dp)) {
-        Page.tabs.forEach { page ->
-            val active = page == current
-            val touch = remember { MutableInteractionSource() }
-            val held by touch.collectIsPressedAsState()
-            val hovered by touch.collectIsHoveredAsState()
-            val scale by animateFloatAsState(if (held) .95f else 1f, tween(95), label = "Press")
-            val tint by animateColorAsState(if (active) Sage else Mist, label = "Tab tint")
-            val light by animateColorAsState(when {
-                active -> Color(0xFF374735)
-                hovered -> Color(0x264D6749)
-                else -> Color.Transparent
-            }, label = "Tab light")
-            Column(Modifier.weight(1f).graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(RoundedCornerShape(22.dp)).background(light)
-                .selectable(active, interactionSource = touch, indication = LocalIndication.current,
-                    role = Role.Tab, onClick = { go(page) }).padding(vertical = 9.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Canvas(Modifier.size(22.dp)) {
-                    val u = size.width / 24
-                    fun line(a:Int,b:Int,c:Int,d:Int) = drawLine(tint,Offset(a*u,b*u),Offset(c*u,d*u),1.8f*u,StrokeCap.Round)
-                    when (page) {
-                        Page.Home -> { line(2,11,12,3); line(12,3,22,11); line(5,9,5,21); line(5,21,19,21); line(19,21,19,9); line(12,21,12,15) }
-                        Page.Progress -> { line(4,20,4,15); line(9,20,9,8); line(14,20,14,12); line(19,20,19,4) }
-                        Page.History -> { drawCircle(tint,9*u,style=Stroke(1.8f*u)); line(12,7,12,12); line(12,12,16,14) }
-                        else -> { line(4,4,4,20); line(9,4,9,20); line(14,6,19,20) }
-                    }
-                }
-                Text(page.title, color = tint, style = MaterialTheme.typography.labelMedium,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
-        }
-    }
-}
-
-@Composable
 internal fun WeekDial(done: Int, goal: Int) {
     val fraction by animateFloatAsState(if (goal > 0) done.toFloat() / goal else 0f, tween(380), label = "Sets")
-    Box(Modifier.size(106.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(106.dp).clip(RoundedCornerShape(50))
+        .background(Brush.radialGradient(listOf(Color(0xE7201D1D), Color(0xBB211815)))),
+        contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2
             repeat(60) { i ->
                 val angle = (i * 6 - 90) * PI / 180
                 val dir = Offset(cos(angle).toFloat(), sin(angle).toFloat())
-                drawCircle(if (i < fraction * 60) Sage else Color(0xFF505C4E),
-                    r * .031f, center + dir * (r * .94f))
+                drawCircle(if (i < fraction * 60) Amber else Color(0xFF957961),
+                    r * .033f, center + dir * (r * .94f))
                 if (i < (fraction - 1) * 60) drawCircle(Latte, r * .022f, center + dir * (r * .83f))
             }
         }
-        Text(if (goal > 0) "${done.toLong()*100/goal}%" else "—", color = Sage,
-            fontFamily = FontFamily.Monospace, fontSize = 17.sp)
+        Text(if (goal > 0) "${done.toLong()*100/goal}%" else "—", color = Amber,
+            fontWeight = FontWeight.Medium, fontSize = 18.sp)
     }
 }

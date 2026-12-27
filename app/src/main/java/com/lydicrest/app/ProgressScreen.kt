@@ -135,7 +135,7 @@ fun ProgressScreen(
                             for (day in 1..days) {
                                 val n = daily[day] ?: 0
                                 for (level in 0..3) drawCircle(
-                                    if (n * 4 > level * peak) Sage else androidx.compose.ui.graphics.Color(0xFF495244),
+                                    if (n * 4 > level * peak) Amber else androidx.compose.ui.graphics.Color(0xFF554B45),
                                     minOf(step / 3, 2.6.dp.toPx()), Offset((day - .5f)*step, size.height*(3.5f-level)/4)
                                 )
                             }

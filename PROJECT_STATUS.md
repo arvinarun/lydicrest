@@ -1,6 +1,6 @@
 # Project status
 
-## 0.9.0 redesign checkpoint
+## 0.9.1 espresso refinement checkpoint
 
 Implementation is in the working tree. Android build and device verification are pending.
 See [redesign QA](docs/REDESIGN_QA.md) for the current verification record and next steps.

@@ -41,8 +41,11 @@ class NavigationTest {
     }
 
     @Test fun navigationAndSettings() {
+        ui.onNodeWithText("Home").assertIsSelected()
         tap("Progress")
         awaitText("MONTHLY TOTALS")
+        ui.onNodeWithText("Progress").assertIsSelected()
+        ui.onNodeWithText("Home").assertIsNotSelected()
         tap("History")
         awaitText("Your training log is empty")
         tap("Library")
@@ -53,8 +56,12 @@ class NavigationTest {
         tap("Clear")
         tap("Home")
         tap("Settings")
+        ui.onNodeWithText("kg").assertIsSelected()
         tap("lb")
         ui.waitUntil(6000) { runBlocking { db.dao().getSettings()?.defaultWeightUnit == "lb" } }
+        ui.waitUntil(6000) {
+            ui.onAllNodes(hasText("lb") and isSelected()).fetchSemanticsNodes().size == 1
+        }
         tap("←  Back")
         tap("Bodyweight")
         awaitText("Bodyweight (lb)")
@@ -78,7 +85,10 @@ class NavigationTest {
         tap("Resume")
         tap("Previous")
         awaitText("Previous workouts")
+        ui.onNodeWithText("Previous").assertIsSelected()
         tap("Current")
+        awaitText("+ Exercise")
+        ui.onNodeWithText("Current").assertIsSelected()
         tap("+ Exercise")
         awaitText("Weighted dips")
         ui.onNode(hasText("Weighted dips") and hasClickAction()).performClick()

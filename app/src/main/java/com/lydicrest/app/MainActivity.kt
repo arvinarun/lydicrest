@@ -10,7 +10,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -92,10 +91,8 @@ internal fun LydicrestScreen(database: AppDatabase) {
     }
     MaterialTheme(colorScheme = palette, typography = typeScale, shapes = forms) {
         CompositionLocalProvider(LocalDefaultWeightUnit provides (defaultWeightUnit ?: "kg")) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                listOf(Color(0xFF283329), Ink, Color(0xFF191510))))) {
-                Box(Modifier.align(Alignment.TopEnd).size(244.dp).blur(26.dp)
-                    .background(Brush.radialGradient(listOf(Color(0x1BE8BA89), Color.Transparent))))
+            Box(Modifier.fillMaxSize().background(Ink)) {
+                Atmosphere()
                 Scaffold(containerColor = Color.Transparent, bottomBar = {
                     if (activeWorkout == null && page in Page.tabs) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -117,7 +114,13 @@ internal fun LydicrestScreen(database: AppDatabase) {
                                         page = Page.Detail
                                     }
                                 }, modifier = frame)
-                        } else Crossfade(page, modifier = frame, animationSpec = tween(160), label = "Page") { screen ->
+                        } else AnimatedContent(
+                            targetState = page, modifier = frame, label = "Page",
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 60 })
+                                    .togetherWith(fadeOut(tween(110)))
+                            }
+                        ) { screen ->
                             val content: @Composable () -> Unit = {
                                 when (screen) {
                                     Page.Home -> Dashboard(groups, categories, exercises, counts, weeklyTotal,
@@ -157,22 +160,32 @@ private fun Dashboard(
     val date = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
     LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Caption(date.format(DateTimeFormatter.ofPattern("EEE · d MMM")))
-                    Text("Lydicrest", style = MaterialTheme.typography.headlineLarge)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val stack = maxWidth < 290.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val settings: @Composable () -> Unit = {
+                    TextButton(onClick = { go(Page.Settings) }, modifier = Modifier.glass(RoundedCornerShape(24.dp))) {
+                        Text("Settings")
+                    }
                 }
-                TextButton(onClick = { go(Page.Settings) }) { Text("Settings") }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Caption(date.format(DateTimeFormatter.ofPattern("EEE · d MMM")))
+                            if (!stack) Wordmark()
+                        }
+                        settings()
+                    }
+                    if (stack) Wordmark()
+                }
             }
         }
         item {
-            Panel {
-                Column(Modifier.background(Brush.linearGradient(listOf(Color(0x403F6041), Color(0x304C3222))))
-                    .padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(26.dp))) {
+                Column(Modifier.fillMaxWidth().ridgeline().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Caption("This week")
-                            Text("$total", fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Medium)
+                            Text("$total", fontSize = 46.sp, lineHeight = 52.sp, letterSpacing = (-1.5).sp, fontWeight = FontWeight.Medium)
                             Text("of $goal sets", color = Mist)
                         }
                         WeekDial(total, goal)
@@ -208,7 +221,8 @@ private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exer
                 TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Less  −" else "Details  +") }
             }
             ProgressIndicator(categories.sumOf { weeklyCounts[it.id] ?: 0 }, categories.sumOf { it.weeklyMinimum })
-            AnimatedVisibility(expanded) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { categories.forEach { category ->
+            AnimatedVisibility(expanded, enter = fadeIn(tween(160)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(110)) + shrinkVertically(tween(170))) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { categories.forEach { category ->
                 Column {
                     val qualifier = when {
                         category.isSkill -> " · skill"

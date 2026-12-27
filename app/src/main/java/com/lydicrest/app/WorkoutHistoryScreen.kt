@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +54,7 @@ fun WorkoutHistoryScreen(
     onOpen: (String) -> Unit,
     embeddedInWorkout: Boolean = false,
     modifier: Modifier = Modifier,
+    tabPosition: (() -> Float)? = null,
 ) {
     val context = LocalContext.current
     val isDebugBuild = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -75,10 +75,7 @@ fun WorkoutHistoryScreen(
         item {
             Column {
                 Heading(if (embeddedInWorkout) "Previous workouts" else "History", "${workouts.size} sessions")
-                if (embeddedInWorkout) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = false, onClick = onBack, label = { Text("Current") })
-                    FilterChip(selected = true, onClick = {}, label = { Text("Previous") })
-                }
+                if (embeddedInWorkout) SessionTabs(previous = true, position = tabPosition, switch = onBack)
             }
         }
         if (isDebugBuild && !embeddedInWorkout) item {
@@ -240,7 +237,7 @@ fun WorkoutDetailScreen(
         items(exercises, key = { it.id }) { exercise ->
             Panel(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(exercise.exerciseNameSnapshot, color = Sage, style = MaterialTheme.typography.titleMedium)
+                    Text(exercise.exerciseNameSnapshot, color = Amber, style = MaterialTheme.typography.titleMedium)
                     val exerciseSets = sets.filter { it.workoutExerciseId == exercise.id }
                     if (exerciseSets.isEmpty()) Text("No sets logged")
                     exerciseSets.forEachIndexed { index, set ->

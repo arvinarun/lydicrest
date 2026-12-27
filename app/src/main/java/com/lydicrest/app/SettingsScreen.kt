@@ -1,18 +1,14 @@
 package com.lydicrest.app
 
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,17 +26,13 @@ fun SettingsScreen(database: AppDatabase, defaultWeightUnit: String, onBack: () 
         Heading("Settings", "Preferences", onBack)
         Panel {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Default weight unit", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilterChip(selected = defaultWeightUnit == "kg", onClick = {
-                scope.launch { repository.setDefaultWeightUnit("kg") }
-            }, label = { Text("kg") })
-            FilterChip(selected = defaultWeightUnit == "lb", onClick = {
-                scope.launch { repository.setDefaultWeightUnit("lb") }
-            }, label = { Text("lb") })
-        }
-        Text("New weight and bodyweight entries start in this unit. Existing entries keep their recorded unit.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Default weight unit", style = MaterialTheme.typography.titleMedium)
+                val units = listOf("kg", "lb")
+                TabRail(units, units.indexOf(defaultWeightUnit).coerceAtLeast(0), { index ->
+                    scope.launch { repository.setDefaultWeightUnit(units[index]) }
+                }, Modifier)
+                Text("New weight and bodyweight entries start in this unit. Existing entries keep their recorded unit.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Caption("Saved on this device")

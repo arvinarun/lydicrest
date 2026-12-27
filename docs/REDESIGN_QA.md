@@ -1,8 +1,14 @@
-# Lydicrest 0.9.0 verification handoff
+# Lydicrest 0.9.1 verification handoff
+
+## Espresso refinement
+
+Glass.kt provides the floating dock, session and unit controls. Atmosphere.kt draws the Home ridgeline, lighting and wordmark. The shared crest.xml vector appears in the adaptive launcher and Home tab. Design.kt provides espresso, charcoal, amber and cream colours with system serif headings and sans-serif body text. NavigationTest now checks tab selection semantics.
+
+Before release, inspect the launcher under circular and rounded masks. Check the wordmark at 320 dp and large font sizes, both directions of the session switch, tab highlights after rapid taps and selected units after restart. Compare blur on Android 12+ with the fallback on older devices. Verify overlaid contrast on hardware. Static colour samples measured 5.75 to 16.25 against their chosen backgrounds.
 
 ## Implemented locally
 
-- Design.kt and ProgressIndicator.kt define the dark sage and espresso theme, glass panels, dock, weekly dial, progress bars and motion.
+- Design.kt and ProgressIndicator.kt define the theme, panels, weekly dial, progress bars and motion.
 - MainActivity.kt owns tab state, Home, Back and session completion. Only dock tabs retain their position between visits. A fresh workout starts with no groups selected.
 - WorkoutScreens.kt and SetEditor.kt cover group selection, timer, previous workouts, exercise focus, set editing and completion. WorkoutRepository.kt rejects incomplete sets on completion.
 - WorkoutHistoryScreen.kt and ProgressScreen.kt cover summaries, edits, deletion, monthly training days and exercise records.
@@ -18,7 +24,7 @@ All 19 existing JUnit tests passed in a standalone Kotlin/JVM run. The harness i
 1. Use JDK 17, Gradle 8.13 and Android SDK 36. Run `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest`. Fix any build errors before device testing. Android SDK, emulator and cached Android dependencies were unavailable on the development machine.
 2. On a disposable emulator run `gradle :app:connectedDebugAndroidTest`. Check NavigationTest for settings and weight persistence, tab navigation, search, workout completion, deletion and reset of group selection. These tests have not run yet.
 3. Run the manual checks below on compact and large screens. Inspect Logcat and capture screenshots of any clipping or inconsistent states. Use large text, TalkBack, system animations off, landscape and the keyboard open. Inspect transitions and scrolling with frame profiling enabled.
-4. Verify an update over 0.8.0 with the same signing certificate and a backup. Do not uninstall. Check history, active timer, units, library, progress and bodyweight after restart.
+4. Verify an update over the installed stable version with the same signing certificate and a backup. Do not uninstall. Check history, active timer, units, library, progress and bodyweight after restart.
 
 ## Manual device checks still pending
 

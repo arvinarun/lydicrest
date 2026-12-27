@@ -113,7 +113,7 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
         val busy = message.endsWith("…")
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (message.isNotBlank()) Text(message, color = if (message.contains("failed") ||
-            message.startsWith("Invalid")) MaterialTheme.colorScheme.error else Sage)
+            message.startsWith("Invalid")) MaterialTheme.colorScheme.error else Amber)
         Panel {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Caption("Full backup")
