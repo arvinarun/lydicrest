@@ -16,6 +16,7 @@ Updated: 2026-12-27
 - Added local CSV exports for workouts and bodyweight, plus full JSON backup and atomic replace restore through Android's document picker (pending CI and device testing).
 - Added an Excel workbook export with Workouts, Sets, Bodyweight, and Targets sheets; completed workout editing; before/after weekly progress in the workout summary; and an adaptive app icon (pending CI and device testing).
 - Added exercise performance history, best logged sets per compatible measurement, simple personal records in workout summaries, and current month workout/set totals (pending CI and device testing).
+- Added kg/lb selection for weight and bodyweight entries, with conversion of an entered value when toggled (pending CI and device testing).
 
 ## Repository handoff
 
@@ -24,14 +25,14 @@ Updated: 2026-12-27
 
 ## Verification
 
-- GitHub Actions passed unit tests and built debug APKs through commit `66e145b`. The newest local exports, backup, and editing changes have not run in CI yet.
+- GitHub Actions passed unit tests and built debug APKs through commit `26b50f0`. The newest local progress and weight-unit changes have not run in CI yet.
 - Device install and behavior test pending. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
 
 ## Next tasks
 
 1. Run CI on the newest local commits and review the phone smoke test.
 2. Diagnose the phone install or launch failure reported for the earlier debug APK.
-3. Add a configurable weight unit and refine completed workout editing from device feedback.
+3. Refine completed workout editing and weight-unit handling from device feedback.
 4. Establish the private stable signing key, then test backup/restore and in-place APK upgrades with existing workout history.
 
 ## Technical decisions
@@ -51,6 +52,6 @@ Updated: 2026-12-27
 - Progress statistics currently show the current month only; prior months need navigation or a history view.
 - Personal records use best logged values within compatible measurement formats. Weighted sets compare load first, then reps or time, without estimated strength calculations.
 - App/device restart recovery and current screen flows need device testing.
-- The newest export, backup, editing, icon, and progress changes have not been compiled. The user reported that an earlier APK did not run; the failure mode is being investigated.
+- The newest progress and weight-unit changes have not been compiled. The user reported that an earlier APK did not run; the failure mode is being investigated.
 - Local Gradle wrapper generation and Android builds require a machine with the Android toolchain; CI can build without a wrapper.
 - CI's default debug signing key changes between runners; do not rely on these APKs for in-place updates until stable signing is configured.

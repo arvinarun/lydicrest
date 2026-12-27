@@ -3,13 +3,14 @@ package com.lydicrest.app.data
 import java.util.UUID
 
 class BodyweightRepository(private val dao: LydicrestDao) {
-    suspend fun record(weightKg: Double) {
-        require(weightKg.isFinite() && weightKg > 0)
+    suspend fun record(weight: Double, unit: String = "kg") {
+        require(weight.isFinite() && weight > 0)
+        require(unit == "kg" || unit == "lb")
         dao.insertBodyweightEntry(BodyweightEntry(
             id = UUID.randomUUID().toString(),
             recordedAtEpochMs = System.currentTimeMillis(),
-            weightValue = weightKg,
-            weightUnit = "kg",
+            weightValue = weight,
+            weightUnit = unit,
         ))
     }
 }

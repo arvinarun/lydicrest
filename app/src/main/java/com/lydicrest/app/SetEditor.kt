@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
 import com.lydicrest.app.data.LoggedSet
 import com.lydicrest.app.data.WorkoutRepository
+import com.lydicrest.app.data.convertWeight
 import kotlinx.coroutines.launch
 
 internal val measurementTypes = listOf(
@@ -40,6 +41,7 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
     var type by remember(set.id) { mutableStateOf(set.measurementType) }
     var expanded by remember(set.id) { mutableStateOf(false) }
     var weightText by remember(set.id) { mutableStateOf(set.weightValue?.toString() ?: "") }
+    var weightUnit by remember(set.id) { mutableStateOf(set.weightUnit ?: "kg") }
     var repsText by remember(set.id) { mutableStateOf(set.reps?.toString() ?: "") }
     var durationText by remember(set.id) { mutableStateOf(set.durationSeconds?.toString() ?: "") }
     var machineLabel by remember(set.id) { mutableStateOf(set.machineLabel ?: "Pin") }
@@ -71,16 +73,24 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
         }
 
         if (type == "WEIGHT_REPS" || type == "ADDED_WEIGHT_REPS" || type == "WEIGHT_TIME") {
+            TextButton(onClick = {
+                val nextUnit = if (weightUnit == "kg") "lb" else "kg"
+                weightText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+                    ?.let { weightText = convertWeight(it, weightUnit, nextUnit).toString() }
+                weightUnit = nextUnit
+                val validWeight = weightText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+                scope.launch { repository.updateSetWeight(set.id, validWeight, weightUnit) }
+            }) { Text("Unit: $weightUnit · tap to change") }
             OutlinedTextField(
                 value = weightText,
                 onValueChange = { text ->
                     weightText = text
                     val parsed = text.toDoubleOrNull()
                     if (text.isBlank() || (parsed != null && parsed.isFinite() && parsed >= 0)) {
-                        scope.launch { repository.updateSetWeight(set.id, parsed, "kg") }
+                        scope.launch { repository.updateSetWeight(set.id, parsed, weightUnit) }
                     }
                 },
-                label = { Text(if (type == "ADDED_WEIGHT_REPS") "Additional weight (kg)" else "Weight (kg)") },
+                label = { Text(if (type == "ADDED_WEIGHT_REPS") "Additional weight ($weightUnit)" else "Weight ($weightUnit)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),

@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.lydicrest.app.data.AppDatabase
 import com.lydicrest.app.data.BodyweightRepository
+import com.lydicrest.app.data.convertWeight
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -39,6 +40,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
     val repository = remember(database) { BodyweightRepository(database.dao()) }
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf("kg") }
     val weight = input.toDoubleOrNull()
 
     LazyColumn(
@@ -53,15 +55,23 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text("Bodyweight (kg)") },
+                    label = { Text("Bodyweight ($unit)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                TextButton(onClick = {
+                    val nextUnit = if (unit == "kg") "lb" else "kg"
+                    input.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+                        ?.let { input = convertWeight(it, unit, nextUnit).toString() }
+                    unit = nextUnit
+                }) {
+                    Text("Unit: $unit · tap to change")
+                }
                 Button(
                     onClick = {
                         val value = weight ?: return@Button
-                        scope.launch { repository.record(value) }
+                        scope.launch { repository.record(value, unit) }
                         input = ""
                     },
                     enabled = weight != null && weight.isFinite() && weight > 0,
