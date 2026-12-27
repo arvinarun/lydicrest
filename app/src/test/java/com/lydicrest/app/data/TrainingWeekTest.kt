@@ -20,4 +20,11 @@ class TrainingWeekTest {
         val week = trainingWeek(Instant.parse("2026-03-05T12:00:00Z"), zone)
         assertEquals(167L * 60 * 60 * 1000, week.endEpochMs - week.startEpochMs)
     }
+
+    @Test fun monthBoundaryUsesLocalMidnight() {
+        val zone = ZoneId.of("Asia/Colombo")
+        val month = trainingMonth(Instant.parse("2026-12-31T18:20:00Z"), zone)
+        assertEquals(LocalDate.of(2026, 12, 1), Instant.ofEpochMilli(month.startEpochMs).atZone(zone).toLocalDate())
+        assertEquals(LocalDate.of(2027, 1, 1), Instant.ofEpochMilli(month.endEpochMs).atZone(zone).toLocalDate())
+    }
 }

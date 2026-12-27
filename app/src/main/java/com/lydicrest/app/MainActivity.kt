@@ -81,6 +81,7 @@ private fun LydicrestScreen(database: AppDatabase) {
     var showBodyweight by remember { mutableStateOf(false) }
     var showLibraryManager by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
+    var showProgress by remember { mutableStateOf(false) }
     var selectedWorkoutId by remember { mutableStateOf<String?>(null) }
 
     MaterialTheme(colorScheme = LydicrestColors) {
@@ -131,6 +132,13 @@ private fun LydicrestScreen(database: AppDatabase) {
                     onBack = { showExport = false },
                     modifier = Modifier.padding(padding),
                 )
+                showProgress -> ProgressScreen(
+                    database = database,
+                    groups = groups,
+                    nowEpochMs = clockNow,
+                    onBack = { showProgress = false },
+                    modifier = Modifier.padding(padding),
+                )
                 selecting -> GroupSelectionScreen(
                     groups = groups,
                     categories = categories,
@@ -167,6 +175,9 @@ private fun LydicrestScreen(database: AppDatabase) {
                             }
                             Button(onClick = { showExport = true }, modifier = Modifier.padding(top = 8.dp)) {
                                 Text("Export data")
+                            }
+                            Button(onClick = { showProgress = true }, modifier = Modifier.padding(top = 8.dp)) {
+                                Text("Progress")
                             }
                         }
                     }

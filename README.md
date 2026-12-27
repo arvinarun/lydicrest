@@ -1,6 +1,6 @@
 # Lydicrest
 
-Lydicrest is a local-first Android workout tracker. The current source contains the agreed 111-set exercise catalog, workout selection, persistent sessions, individual set entry, weekly progress, history, bodyweight, an editable exercise library, CSV/XLSX exports, and full JSON backup/restore. Completed workouts can be edited. Personal records and richer monthly progress are still being built.
+Lydicrest is a local-first Android workout tracker. The current source contains the agreed 111-set exercise catalog, workout selection, persistent sessions, individual set entry, weekly progress, history, bodyweight, an editable exercise library, CSV/XLSX exports, and full JSON backup/restore. Completed workouts can be edited. The progress screen shows exercise history, best logged sets, and current month totals; workout summaries show simple personal records.
 
 ## Open and build
 

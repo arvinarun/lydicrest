@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -110,6 +111,9 @@ interface LydicrestDao {
     @Query("SELECT workout_exercises.categoryIdSnapshot AS categoryId, workout_exercises.exerciseIdSnapshot AS exerciseId FROM workout_exercises INNER JOIN workouts ON workout_exercises.workoutId = workouts.id WHERE workouts.startedAtEpochMs < :currentWorkoutStartEpochMs ORDER BY workouts.startedAtEpochMs DESC, workout_exercises.sortOrder DESC")
     fun observePriorChoices(currentWorkoutStartEpochMs: Long): Flow<List<PriorChoice>>
 
+    @Query("SELECT logged_sets.*, workout_exercises.exerciseIdSnapshot AS exerciseId, workout_exercises.workoutId AS workoutId, workouts.startedAtEpochMs AS workoutStartedAtEpochMs FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id INNER JOIN workouts ON workout_exercises.workoutId = workouts.id WHERE logged_sets.completedAtEpochMs > 0 ORDER BY logged_sets.completedAtEpochMs DESC")
+    fun observePerformance(): Flow<List<PerformanceEntry>>
+
     @Query("SELECT logged_sets.* FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id INNER JOIN workouts ON workout_exercises.workoutId = workouts.id WHERE workout_exercises.exerciseIdSnapshot = :exerciseId AND workouts.startedAtEpochMs < :currentWorkoutStartEpochMs AND logged_sets.completedAtEpochMs > 0 ORDER BY workouts.startedAtEpochMs DESC, logged_sets.completedAtEpochMs DESC, logged_sets.sortOrder DESC LIMIT 1")
     fun observePreviousSet(exerciseId: String, currentWorkoutStartEpochMs: Long): Flow<LoggedSet?>
 
@@ -168,6 +172,13 @@ interface LydicrestDao {
 data class WeeklyCategoryCount(val categoryId: String, val completedSets: Int)
 
 data class PriorChoice(val categoryId: String, val exerciseId: String)
+
+data class PerformanceEntry(
+    @Embedded val set: LoggedSet,
+    val exerciseId: String,
+    val workoutId: String,
+    val workoutStartedAtEpochMs: Long,
+)
 
 @Database(
     entities = [

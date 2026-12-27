@@ -26,8 +26,10 @@ import com.lydicrest.app.data.Exercise
 import com.lydicrest.app.data.MuscleGroup
 import com.lydicrest.app.data.TargetCategory
 import com.lydicrest.app.data.WorkoutRepository
+import com.lydicrest.app.data.bestSets
 import com.lydicrest.app.data.description
 import com.lydicrest.app.data.hasRequiredValues
+import com.lydicrest.app.data.isPersonalRecord
 import com.lydicrest.app.data.trainingWeek
 import java.time.Instant
 import java.time.ZoneId
@@ -83,6 +85,7 @@ fun WorkoutDetailScreen(
         .collectAsState(initial = emptyList())
     val sets by remember(workoutId) { dao.observeLoggedSets(workoutId) }
         .collectAsState(initial = emptyList())
+    val performance by remember(database) { dao.observePerformance() }.collectAsState(initial = emptyList())
     val repository = remember(database) { WorkoutRepository(database) }
     var editing by remember(workoutId) { mutableStateOf(false) }
     val week = workout?.let { trainingWeek(Instant.ofEpochMilli(it.startedAtEpochMs), ZoneId.systemDefault()) }
@@ -139,6 +142,19 @@ fun WorkoutDetailScreen(
                         val before = targets.sumOf { beforeByCategory[it.id] ?: 0 }
                         val after = targets.sumOf { afterByCategory[it.id] ?: 0 }
                         Text("${group.name}: $before/$minimum → $after/$minimum weekly sets")
+                    }
+                    val records = exercises.groupBy { it.exerciseIdSnapshot }.flatMap { (sourceId, sameExercise) ->
+                        val workoutExerciseIds = sameExercise.map { it.id }.toSet()
+                        val currentSets = sets.filter { it.workoutExerciseId in workoutExerciseIds }
+                        val priorSets = performance.filter { entry ->
+                            entry.exerciseId == sourceId && entry.workoutStartedAtEpochMs < it.startedAtEpochMs
+                        }.map { entry -> entry.set }
+                        bestSets(currentSets).filter { set -> isPersonalRecord(set, priorSets) }
+                            .map { set -> "${sameExercise.first().exerciseNameSnapshot}: ${set.description()}" }
+                    }
+                    if (records.isNotEmpty()) {
+                        Text("Personal records", style = MaterialTheme.typography.titleMedium)
+                        records.forEach { Text(it) }
                     }
                 }
             }
