@@ -65,6 +65,16 @@ interface LydicrestDao {
     @Query("SELECT * FROM workouts WHERE finishedAtEpochMs IS NOT NULL ORDER BY finishedAtEpochMs DESC")
     fun observeFinishedWorkouts(): Flow<List<Workout>>
 
+    @Query("SELECT * FROM workouts WHERE finishedAtEpochMs IS NOT NULL AND startedAtEpochMs >= :start AND startedAtEpochMs < :endMs")
+    fun reviewWorkouts(start: Long, endMs: Long): Flow<List<Workout>>
+
+    @Query("""
+        SELECT s.*, e.exerciseIdSnapshot AS exerciseId, e.muscleGroupIdSnapshot AS groupId
+        FROM logged_sets s JOIN workout_exercises e ON e.id = s.workoutExerciseId
+        WHERE s.completedAtEpochMs > 0 AND s.completedAtEpochMs >= :start AND s.completedAtEpochMs < :endMs
+    """)
+    fun reviewSets(start: Long, endMs: Long): Flow<List<ReviewRow>>
+
     @Query("SELECT * FROM bodyweight_entries ORDER BY recordedAtEpochMs DESC")
     fun observeBodyweightEntries(): Flow<List<BodyweightEntry>>
 
@@ -195,6 +205,8 @@ interface LydicrestDao {
 data class WeeklyCategoryCount(val categoryId: String, val completedSets: Int)
 
 data class PriorChoice(val categoryId: String, val exerciseId: String)
+
+data class ReviewRow(@Embedded val set: LoggedSet, val exerciseId: String, val groupId: String)
 
 data class PerformanceEntry(
     @Embedded val set: LoggedSet,

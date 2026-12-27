@@ -1,4 +1,10 @@
-# Lydicrest 0.10.0 verification handoff
+# Lydicrest 0.11.0 verification handoff
+
+## Monthly Progress
+
+ProgressScreen.kt displays a calendar, muscle coverage and comparable improvements. MonthlyReview.kt computes the selected period against the previous one. The open month compares elapsed calendar days up to the end of the shorter previous month. Past months compare full calendar months. Session counts use start dates and completed sets use completion dates. Exercise charts cover six months ending with the selection. AppDatabase.kt adds two read queries with no schema migration.
+
+25 standalone JVM tests passed, including six new monthly checks. The two SQL statements passed in-memory SQLite fixture tests. Android compilation, interaction tests and device performance remain unverified. Follow the Android commands below. Verify previous and current month navigation, all three rings, empty months, crossing a month boundary, editing and deleting a session, search and chart selection, and comma input in bodyweight. Check the report against a restored backup on a disposable device.
 
 ## Landscape and navigation pass
 

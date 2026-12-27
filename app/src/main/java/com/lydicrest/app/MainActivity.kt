@@ -142,7 +142,7 @@ internal fun LydicrestScreen(database: AppDatabase) {
                                     })
                                     Page.Detail -> WorkoutDetailScreen(detailId, database, groups, categories,
                                         exercises, { page = Page.History })
-                                    Page.Progress -> ProgressScreen(database, groups, clockNow, counts, home)
+                                    Page.Progress -> ProgressScreen(database, groups, clockNow)
                                     Page.Library -> LibraryManagerScreen(database, groups, home)
                                     Page.Backup -> ExportScreen(database, home)
                                     Page.Weight -> BodyweightScreen(database, home)

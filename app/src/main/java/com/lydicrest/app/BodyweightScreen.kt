@@ -71,7 +71,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                 OutlinedTextField(
                     value = input,
                     isError = input.isNotBlank() && (weight == null || !weight.isFinite() || weight <= 0),
-                    onValueChange = { input = it },
+                    onValueChange = { input = it.replace(',', '.') },
                     label = { Text("Bodyweight ($unit)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -142,7 +142,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                         OutlinedTextField(
                             value = editText,
                             isError = editWeight == null || !editWeight.isFinite() || editWeight <= 0,
-                            onValueChange = { editText = it },
+                            onValueChange = { editText = it.replace(',', '.') },
                             label = { Text("Bodyweight ($editUnit)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
