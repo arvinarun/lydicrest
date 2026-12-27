@@ -38,10 +38,11 @@ internal val measurementTypes = listOf(
 @Composable
 fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
     val scope = rememberCoroutineScope()
+    val defaultUnit = LocalDefaultWeightUnit.current
     var type by remember(set.id) { mutableStateOf(set.measurementType) }
     var expanded by remember(set.id) { mutableStateOf(false) }
     var weightText by remember(set.id) { mutableStateOf(set.weightValue?.toString() ?: "") }
-    var weightUnit by remember(set.id) { mutableStateOf(set.weightUnit ?: "kg") }
+    var weightUnit by remember(set.id, defaultUnit) { mutableStateOf(set.weightUnit ?: defaultUnit) }
     var repsText by remember(set.id) { mutableStateOf(set.reps?.toString() ?: "") }
     var durationText by remember(set.id) { mutableStateOf(set.durationSeconds?.toString() ?: "") }
     var machineLabel by remember(set.id) { mutableStateOf(set.machineLabel ?: "Pin") }

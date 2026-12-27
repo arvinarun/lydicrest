@@ -33,6 +33,7 @@ class BackupRepository(private val database: AppDatabase, private val resolver: 
                 workoutExercises = dao.allWorkoutExercises(),
                 sets = dao.allLoggedSets(),
                 bodyweight = dao.allBodyweightEntries(),
+                defaultWeightUnit = dao.getSettings()?.defaultWeightUnit ?: "kg",
             )
         }
         val bytes = encode(data).toString().toByteArray(StandardCharsets.UTF_8)
@@ -63,6 +64,7 @@ class BackupRepository(private val database: AppDatabase, private val resolver: 
             dao.clearExercises()
             dao.clearCategories()
             dao.clearMuscleGroups()
+            dao.clearSettings()
 
             dao.insertMuscleGroups(data.groups)
             dao.insertCategories(data.categories)
@@ -72,6 +74,7 @@ class BackupRepository(private val database: AppDatabase, private val resolver: 
             dao.restoreWorkoutExercises(data.workoutExercises)
             dao.restoreLoggedSets(data.sets)
             dao.restoreBodyweightEntries(data.bodyweight)
+            dao.saveSettings(AppSettings(defaultWeightUnit = data.defaultWeightUnit))
         }
     }
 
@@ -111,11 +114,13 @@ internal data class BackupData(
     val workoutExercises: List<WorkoutExercise>,
     val sets: List<LoggedSet>,
     val bodyweight: List<BodyweightEntry>,
+    val defaultWeightUnit: String = "kg",
 )
 
 private fun encode(data: BackupData): JSONObject = JSONObject().apply {
     put("format", "lydicrest-full-backup")
     put("formatVersion", 1)
+    put("defaultWeightUnit", data.defaultWeightUnit)
     put("groups", array(data.groups) { record("id" to it.id, "name" to it.name, "sortOrder" to it.sortOrder) })
     put("categories", array(data.categories) { record(
         "id" to it.id, "muscleGroupId" to it.muscleGroupId, "name" to it.name,
@@ -199,10 +204,12 @@ private fun decode(root: JSONObject): BackupData {
             id = it.getString("id"), recordedAtEpochMs = it.getLong("recordedAtEpochMs"),
             weightValue = it.getDouble("weightValue"), weightUnit = it.getString("weightUnit"),
         ) },
+        defaultWeightUnit = root.optString("defaultWeightUnit", "kg"),
     )
 }
 
 internal fun validateBackup(data: BackupData) {
+    require(data.defaultWeightUnit == "kg" || data.defaultWeightUnit == "lb")
     require(data.groups.isNotEmpty()) { "Backup has no muscle groups" }
     fun <T> unique(items: List<T>, id: (T) -> String) = require(items.map(id).distinct().size == items.size) {
         "Backup contains duplicate IDs"

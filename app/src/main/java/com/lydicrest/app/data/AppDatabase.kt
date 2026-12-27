@@ -74,6 +74,15 @@ interface LydicrestDao {
     @Query("SELECT * FROM bodyweight_entries ORDER BY recordedAtEpochMs DESC")
     fun observeBodyweightEntries(): Flow<List<BodyweightEntry>>
 
+    @Query("SELECT defaultWeightUnit FROM app_settings WHERE id = 1 LIMIT 1")
+    fun observeDefaultWeightUnit(): Flow<String?>
+
+    @Query("SELECT * FROM app_settings WHERE id = 1 LIMIT 1")
+    suspend fun getSettings(): AppSettings?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveSettings(settings: AppSettings)
+
     @Query("SELECT * FROM muscle_groups ORDER BY sortOrder")
     suspend fun allMuscleGroups(): List<MuscleGroup>
 
@@ -178,6 +187,7 @@ interface LydicrestDao {
     @Query("DELETE FROM workout_groups") suspend fun clearWorkoutGroups()
     @Query("DELETE FROM workouts") suspend fun clearWorkouts()
     @Query("DELETE FROM bodyweight_entries") suspend fun clearBodyweightEntries()
+    @Query("DELETE FROM app_settings") suspend fun clearSettings()
     @Query("DELETE FROM exercises") suspend fun clearExercises()
     @Query("DELETE FROM target_categories") suspend fun clearCategories()
     @Query("DELETE FROM muscle_groups") suspend fun clearMuscleGroups()
@@ -203,9 +213,9 @@ data class PerformanceEntry(
     entities = [
         MuscleGroup::class, TargetCategory::class, Exercise::class,
         Workout::class, WorkoutGroup::class, WorkoutExercise::class,
-        LoggedSet::class, BodyweightEntry::class,
+        LoggedSet::class, BodyweightEntry::class, AppSettings::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -217,6 +227,7 @@ abstract class AppDatabase : RoomDatabase() {
             dao().insertCategories(SeedCatalog.categories)
             dao().insertExercises(SeedCatalog.exercises)
         }
+        if (dao().getSettings() == null) dao().saveSettings(AppSettings())
     }
 
     companion object {
@@ -226,13 +237,19 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE workout_exercises ADD COLUMN completedAtEpochMs INTEGER NOT NULL DEFAULT 0")
             }
         }
+        private val migration2To3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS app_settings (id INTEGER NOT NULL, defaultWeightUnit TEXT NOT NULL, PRIMARY KEY(id))")
+                db.execSQL("INSERT INTO app_settings (id, defaultWeightUnit) VALUES (1, 'kg')")
+            }
+        }
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
                 "lydicrest.db",
-            ).addMigrations(migration1To2).build().also { instance = it }
+            ).addMigrations(migration1To2, migration2To3).build().also { instance = it }
         }
     }
 }

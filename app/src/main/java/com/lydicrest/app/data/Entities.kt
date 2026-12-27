@@ -114,3 +114,9 @@ data class BodyweightEntry(
     val weightValue: Double,
     val weightUnit: String,
 )
+
+@Entity(tableName = "app_settings")
+data class AppSettings(
+    @PrimaryKey val id: Int = 1,
+    val defaultWeightUnit: String = "kg",
+)

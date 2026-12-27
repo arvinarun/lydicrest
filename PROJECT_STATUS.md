@@ -26,7 +26,8 @@ Updated: 2026-12-27
 - Reworked active workout into a compact exercise list and a focused set entry screen. Complete exercise saves its collapsed state; older databases migrate without clearing history. CSV/XLSX exports include exercise completion time. Added an original charcoal and warm accent theme (pending CI and device testing).
 - Added a Current/Previous switch during workouts, recent exercise performance and best logged sets in focused entry, and confirmed deletion of finished workouts with their groups, exercises, and sets (pending CI and device testing).
 - Added an opt-in debug sample history action with three labeled workouts and bulk sample removal for phone testing (pending CI and device testing).
-- Created a private stable signing key in Git-ignored `.local/`, pinned its public certificate fingerprint, and made CI reject missing or changed signing credentials before uploading an APK (pending secrets and CI test).
+- Created a private stable signing key in Git-ignored `.local/`, pinned its public certificate fingerprint, and made CI reject missing or changed signing credentials before uploading an APK. The user installed the stable-signed build and restored their backup.
+- Added a persistent kg/lb default unit setting in Room schema version 3, included in full backup/restore. This release will verify an in-place update from the stable-signed version 0.7.0 (pending build and device test).
 
 ## Repository handoff
 
@@ -36,13 +37,13 @@ Updated: 2026-12-27
 ## Verification
 
 - GitHub Actions runs unit tests and builds a debug APK on pushes. The user handles commits and pushes; current source changes still need a build.
-- The user confirmed the debug APK opened on their phone and a full backup/restore worked. The local private keystore was verified against the pinned public certificate fingerprint. Stable-signed CI and in-place upgrade tests are pending. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
+- The user confirmed the stable-signed APK opened on their phone and the full backup restored successfully. The local private keystore was verified against the pinned public certificate fingerprint. An in-place update from this stable build is pending. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
 
 ## Next tasks
 
 1. Test the full workout flow on a phone, including restart recovery and completed workout editing.
 2. Test CSV/XLSX exports and later changes on a device.
-3. Back up the private key and configure the four GitHub Actions secrets, then perform the one-time backup/reinstall/restore from the old temporary-key APK. Test the next stable-signed APK as an in-place update with existing workout history.
+3. Install the next stable-signed APK over the current app without uninstalling it, then verify workout history, sets, bodyweight, and default unit remain.
 4. Review the focused exercise flow and visual spacing with the user on a phone, then refine it from their feedback.
 
 ## Technical decisions

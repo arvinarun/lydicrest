@@ -36,12 +36,13 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val defaultUnit = LocalDefaultWeightUnit.current
     val entries by remember(database) { database.dao().observeBodyweightEntries() }
         .collectAsState(initial = emptyList())
     val repository = remember(database) { BodyweightRepository(database.dao()) }
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
-    var unit by remember { mutableStateOf("kg") }
+    var unit by remember(defaultUnit) { mutableStateOf(defaultUnit) }
     var dateText by remember { mutableStateOf(LocalDate.now().toString()) }
     val weight = input.toDoubleOrNull()
     val date = runCatching { LocalDate.parse(dateText) }.getOrNull()

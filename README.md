@@ -21,9 +21,9 @@ The debug History screen has an optional **Add sample workouts** action for test
 ## Data safety
 
 - Application ID: `com.lydicrest.app`. Keep it stable for updates.
-- Database: `lydicrest.db`, Room schema version 2 with an explicit 1→2 migration for exercise completion. Never use destructive migration on user data. Full restore validates and previews a selected backup before replacing local tables in one transaction.
+- Database: `lydicrest.db`, Room schema version 3 with explicit 1→2 and 2→3 migrations. Never use destructive migration on user data. Full restore validates and previews a selected backup before replacing local tables in one transaction.
 - Seed IDs are stable. Exercise names in workout records are snapshots so library edits can preserve history.
-- Set entry and bodyweight default to kg where weight is used; kg/lb can be changed at entry time, with an entered value converted when toggled. Pin and machine values remain separate from weight units.
+- The saved default weight unit is kg and can be changed to lb in Settings. New set and bodyweight entries start in that unit; existing values keep their recorded units. An entered value is converted when its unit is toggled. Pin and machine values remain separate from weight units.
 - Core app code does not request internet access.
 
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for current progress and next steps. The original personal handover is kept outside this public repository.

@@ -23,8 +23,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +86,8 @@ private val LydicrestType = Typography(
     labelSmall = baseType.labelSmall.copy(fontFamily = FontFamily.SansSerif),
 )
 
+internal val LocalDefaultWeightUnit = compositionLocalOf { "kg" }
+
 @Composable
 private fun LydicrestScreen(database: AppDatabase) {
     LaunchedEffect(database) { database.seedIfEmpty() }
@@ -91,6 +95,7 @@ private fun LydicrestScreen(database: AppDatabase) {
     val categories by remember(database) { database.dao().observeCategories() }.collectAsState(initial = emptyList())
     val exercises by remember(database) { database.dao().observeExercises() }.collectAsState(initial = emptyList())
     val activeWorkout by remember(database) { database.dao().observeActiveWorkout() }.collectAsState(initial = null)
+    val defaultWeightUnit by remember(database) { database.dao().observeDefaultWeightUnit() }.collectAsState(initial = null)
     var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -114,10 +119,11 @@ private fun LydicrestScreen(database: AppDatabase) {
     var showLibraryManager by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var showProgress by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var selectedWorkoutId by remember { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = activeWorkout == null &&
-        (selectedWorkoutId != null || showHistory || showBodyweight || showLibraryManager || showExport || showProgress || selecting)) {
+        (selectedWorkoutId != null || showHistory || showBodyweight || showLibraryManager || showExport || showProgress || showSettings || selecting)) {
         when {
             selectedWorkoutId != null -> selectedWorkoutId = null
             showHistory -> showHistory = false
@@ -125,12 +131,14 @@ private fun LydicrestScreen(database: AppDatabase) {
             showLibraryManager -> showLibraryManager = false
             showExport -> showExport = false
             showProgress -> showProgress = false
+            showSettings -> showSettings = false
             selecting -> selecting = false
         }
     }
 
     MaterialTheme(colorScheme = LydicrestColors, typography = LydicrestType) {
         Scaffold { padding ->
+            CompositionLocalProvider(LocalDefaultWeightUnit provides (defaultWeightUnit ?: "kg")) {
             when {
                 activeWorkout != null -> ActiveWorkoutScreen(
                     workout = activeWorkout!!,
@@ -184,6 +192,12 @@ private fun LydicrestScreen(database: AppDatabase) {
                     onBack = { showProgress = false },
                     modifier = Modifier.padding(padding),
                 )
+                showSettings -> SettingsScreen(
+                    database = database,
+                    defaultWeightUnit = defaultWeightUnit ?: "kg",
+                    onBack = { showSettings = false },
+                    modifier = Modifier.padding(padding),
+                )
                 selecting -> GroupSelectionScreen(
                     groups = groups,
                     categories = categories,
@@ -224,7 +238,10 @@ private fun LydicrestScreen(database: AppDatabase) {
                                 OutlinedButton(onClick = { showBodyweight = true }, modifier = Modifier.weight(1f)) { Text("Bodyweight") }
                                 OutlinedButton(onClick = { showLibraryManager = true }, modifier = Modifier.weight(1f)) { Text("Library") }
                             }
-                            TextButton(onClick = { showExport = true }) { Text("Export and backup") }
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                TextButton(onClick = { showExport = true }) { Text("Export and backup") }
+                                TextButton(onClick = { showSettings = true }) { Text("Settings") }
+                            }
                             Text("Muscle groups", style = MaterialTheme.typography.titleLarge)
                         }
                     }
@@ -237,6 +254,7 @@ private fun LydicrestScreen(database: AppDatabase) {
                         )
                     }
                 }
+            }
             }
         }
     }

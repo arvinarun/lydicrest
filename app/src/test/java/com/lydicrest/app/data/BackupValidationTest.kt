@@ -18,5 +18,9 @@ class BackupValidationTest {
         assertThrows(IllegalArgumentException::class.java) {
             validateBackup(backup.copy(sets = listOf(validSet.copy(reps = null))))
         }
+        validateBackup(backup.copy(defaultWeightUnit = "lb"))
+        assertThrows(IllegalArgumentException::class.java) {
+            validateBackup(backup.copy(defaultWeightUnit = "invalid"))
+        }
     }
 }
