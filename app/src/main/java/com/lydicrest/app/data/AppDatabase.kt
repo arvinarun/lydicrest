@@ -3,11 +3,13 @@ package com.lydicrest.app.data
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Update
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 
@@ -33,7 +35,63 @@ interface LydicrestDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertExercises(items: List<Exercise>)
+
+    @Query("SELECT * FROM workouts WHERE finishedAtEpochMs IS NULL ORDER BY startedAtEpochMs DESC LIMIT 1")
+    fun observeActiveWorkout(): Flow<Workout?>
+
+    @Query("SELECT * FROM workouts WHERE finishedAtEpochMs IS NULL ORDER BY startedAtEpochMs DESC LIMIT 1")
+    suspend fun getActiveWorkout(): Workout?
+
+    @Query("SELECT * FROM workouts WHERE id = :id LIMIT 1")
+    suspend fun getWorkout(id: String): Workout?
+
+    @Query("SELECT * FROM workout_groups WHERE workoutId = :workoutId ORDER BY sortOrder")
+    fun observeWorkoutGroups(workoutId: String): Flow<List<WorkoutGroup>>
+
+    @Query("SELECT * FROM workout_exercises WHERE workoutId = :workoutId ORDER BY sortOrder")
+    fun observeWorkoutExercises(workoutId: String): Flow<List<WorkoutExercise>>
+
+    @Query("SELECT logged_sets.* FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id WHERE workout_exercises.workoutId = :workoutId ORDER BY workout_exercises.sortOrder, logged_sets.sortOrder")
+    fun observeLoggedSets(workoutId: String): Flow<List<LoggedSet>>
+
+    @Query("SELECT * FROM exercises WHERE id = :id LIMIT 1")
+    suspend fun getExercise(id: String): Exercise?
+
+    @Query("SELECT * FROM workout_exercises WHERE id = :id LIMIT 1")
+    suspend fun getWorkoutExercise(id: String): WorkoutExercise?
+
+    @Query("SELECT * FROM logged_sets WHERE id = :id LIMIT 1")
+    suspend fun getLoggedSet(id: String): LoggedSet?
+
+    @Query("SELECT workout_exercises.categoryIdSnapshot AS categoryId, COUNT(*) AS completedSets FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id WHERE logged_sets.completedAtEpochMs >= :startEpochMs AND logged_sets.completedAtEpochMs < :endEpochMs GROUP BY workout_exercises.categoryIdSnapshot")
+    fun observeWeeklyCategoryCounts(startEpochMs: Long, endEpochMs: Long): Flow<List<WeeklyCategoryCount>>
+
+    @Query("SELECT COUNT(*) FROM workout_groups WHERE workoutId = :workoutId AND muscleGroupId = :groupId")
+    suspend fun selectedGroupCount(workoutId: String, groupId: String): Int
+
+    @Query("SELECT * FROM target_categories WHERE id = :id LIMIT 1")
+    suspend fun getCategory(id: String): TargetCategory?
+
+    @Query("SELECT * FROM muscle_groups WHERE id = :id LIMIT 1")
+    suspend fun getMuscleGroup(id: String): MuscleGroup?
+
+    @Query("SELECT MAX(sortOrder) FROM workout_exercises WHERE workoutId = :workoutId")
+    suspend fun maxExerciseOrder(workoutId: String): Int?
+
+    @Query("SELECT MAX(sortOrder) FROM logged_sets WHERE workoutExerciseId = :workoutExerciseId")
+    suspend fun maxSetOrder(workoutExerciseId: String): Int?
+
+    @Insert suspend fun insertWorkout(item: Workout)
+    @Insert suspend fun insertWorkoutGroups(items: List<WorkoutGroup>)
+    @Insert suspend fun insertWorkoutExercise(item: WorkoutExercise)
+    @Insert suspend fun insertLoggedSet(item: LoggedSet)
+    @Update suspend fun updateWorkout(item: Workout)
+    @Update suspend fun updateLoggedSet(item: LoggedSet)
+    @Delete suspend fun deleteWorkoutExercise(item: WorkoutExercise)
+    @Delete suspend fun deleteLoggedSet(item: LoggedSet)
 }
+
+data class WeeklyCategoryCount(val categoryId: String, val completedSets: Int)
 
 @Database(
     entities = [

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -21,6 +22,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -28,6 +34,12 @@ import com.lydicrest.app.data.AppDatabase
 import com.lydicrest.app.data.Exercise
 import com.lydicrest.app.data.MuscleGroup
 import com.lydicrest.app.data.TargetCategory
+import com.lydicrest.app.data.WorkoutRepository
+import com.lydicrest.app.data.trainingWeek
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,29 +58,74 @@ private val LydicrestColors = darkColorScheme(
 @Composable
 private fun LydicrestScreen(database: AppDatabase) {
     LaunchedEffect(database) { database.seedIfEmpty() }
-    val groups by database.dao().observeMuscleGroups().collectAsState(initial = emptyList())
-    val categories by database.dao().observeCategories().collectAsState(initial = emptyList())
-    val exercises by database.dao().observeExercises().collectAsState(initial = emptyList())
+    val groups by remember(database) { database.dao().observeMuscleGroups() }.collectAsState(initial = emptyList())
+    val categories by remember(database) { database.dao().observeCategories() }.collectAsState(initial = emptyList())
+    val exercises by remember(database) { database.dao().observeExercises() }.collectAsState(initial = emptyList())
+    val activeWorkout by remember(database) { database.dao().observeActiveWorkout() }.collectAsState(initial = null)
+    var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            clockNow = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val week = remember(clockNow) { trainingWeek(Instant.ofEpochMilli(clockNow), ZoneId.systemDefault()) }
+    val weeklyCounts by remember(database, week) {
+        database.dao().observeWeeklyCategoryCounts(week.startEpochMs, week.endEpochMs)
+    }.collectAsState(initial = emptyList())
+    val counts = weeklyCounts.associate { it.categoryId to it.completedSets }
+    val repository = remember(database) { WorkoutRepository(database) }
+    val scope = rememberCoroutineScope()
+    var selecting by remember { mutableStateOf(false) }
 
     MaterialTheme(colorScheme = LydicrestColors) {
         Scaffold { padding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    Column(modifier = Modifier.padding(bottom = 12.dp)) {
-                        Text("Lydicrest", style = MaterialTheme.typography.headlineLarge)
-                        Text("Exercise library", color = MaterialTheme.colorScheme.primary)
+            when {
+                activeWorkout != null -> ActiveWorkoutScreen(
+                    workout = activeWorkout!!,
+                    database = database,
+                    repository = repository,
+                    groups = groups,
+                    categories = categories,
+                    exercises = exercises,
+                    weeklyCounts = counts,
+                    modifier = Modifier.padding(padding),
+                )
+                selecting -> GroupSelectionScreen(
+                    groups = groups,
+                    categories = categories,
+                    weeklyCounts = counts,
+                    onBack = { selecting = false },
+                    onStart = { ids ->
+                        scope.launch {
+                            repository.startWorkout(ids)
+                            selecting = false
+                        }
+                    },
+                    modifier = Modifier.padding(padding),
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    contentPadding = PaddingValues(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                            Text("Lydicrest", style = MaterialTheme.typography.headlineLarge)
+                            Text("Exercise library", color = MaterialTheme.colorScheme.primary)
+                            Button(onClick = { selecting = true }, modifier = Modifier.padding(top = 16.dp)) {
+                                Text("Start workout")
+                            }
+                        }
                     }
-                }
-                items(groups, key = { it.id }) { group ->
-                    GroupCard(
-                        group = group,
-                        categories = categories.filter { it.muscleGroupId == group.id },
-                        exercises = exercises,
-                    )
+                    items(groups, key = { it.id }) { group ->
+                        GroupCard(
+                            group = group,
+                            categories = categories.filter { it.muscleGroupId == group.id },
+                            exercises = exercises,
+                            weeklyCounts = counts,
+                        )
+                    }
                 }
             }
         }
@@ -76,13 +133,11 @@ private fun LydicrestScreen(database: AppDatabase) {
 }
 
 @Composable
-private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exercises: List<Exercise>) {
+private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exercises: List<Exercise>, weeklyCounts: Map<String, Int>) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(group.name, style = MaterialTheme.typography.titleLarge)
-                Text("${categories.sumOf { it.weeklyMinimum }} sets / week", color = MaterialTheme.colorScheme.primary)
-            }
+            Text(group.name, style = MaterialTheme.typography.titleLarge)
+            ProgressIndicator(categories.sumOf { weeklyCounts[it.id] ?: 0 }, categories.sumOf { it.weeklyMinimum })
             categories.forEach { category ->
                 Column {
                     val qualifier = when {
@@ -91,6 +146,7 @@ private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exer
                         else -> ""
                     }
                     Text("${category.name} · ${category.weeklyMinimum}$qualifier", style = MaterialTheme.typography.titleSmall)
+                    ProgressIndicator(weeklyCounts[category.id] ?: 0, category.weeklyMinimum)
                     Text(
                         exercises.filter { it.categoryId == category.id }.joinToString(" / ") { it.name },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

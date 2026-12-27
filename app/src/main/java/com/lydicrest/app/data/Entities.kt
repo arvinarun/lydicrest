@@ -101,7 +101,8 @@ data class LoggedSet(
     val durationSeconds: Int? = null,
     val machineLabel: String? = null,
     val machineValue: String? = null,
-    val completedAtEpochMs: Long,
+    /** Zero means an incomplete draft. Set when all required values first become valid. */
+    val completedAtEpochMs: Long = 0,
 )
 
 @Entity(tableName = "bodyweight_entries")
