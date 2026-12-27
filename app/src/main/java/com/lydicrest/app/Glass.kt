@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 private val rail = Color(0xFF0C0D0F)
+private val dockSurface = Color(0xFF363230)
+private val dockSelection = Color(0xFF1D1A19)
+private val dockAccent = Color(0xFFC69C78)
 private val inactive = Color(0xFFB0AAA6)
 
 @Composable
@@ -38,14 +41,18 @@ internal fun TabRail(
     val position = animateFloatAsState(if (sharedPosition == null) selected.toFloat() else 0f,
         tween(155, easing = glide), label = "Selected tab")
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-    Box(modifier.clip(RoundedCornerShape(20.dp)).background(rail).padding(horizontal = 4.dp, vertical = 3.dp)) {
-        // Draw only the short copper line as the selection moves. Keep each hit area fixed.
+    val isDock = icon != null
+    val accent = if (isDock) dockAccent else Amber
+    Box(modifier.clip(RoundedCornerShape(20.dp)).background(if (isDock) dockSurface else rail).padding(horizontal = 4.dp, vertical = 3.dp)) {
+        // Move the selected surface and accent together without shifting the hit areas.
         Box(Modifier.matchParentSize()) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(1f / labels.size)
                 .graphicsLayer {
                     translationX = size.width * (sharedPosition?.invoke() ?: position.value) * direction
-                }, contentAlignment = Alignment.TopCenter) {
-                Spacer(Modifier.width(28.dp).height(2.dp).background(Amber, RoundedCornerShape(1.dp)))
+                }
+                .background(if (isDock) dockSelection else Color.Transparent, RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.TopCenter) {
+                Spacer(Modifier.width(28.dp).height(2.dp).background(accent, RoundedCornerShape(1.dp)))
             }
         }
         Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
@@ -55,7 +62,7 @@ internal fun TabRail(
                 val hover by source.collectIsHoveredAsState()
                 val scale = animateFloatAsState(if (held) .975f else 1f, tween(if (held) 45 else 105, easing = glide), label = "Press")
                 val active = selected == index
-                val tint = if (active) Latte else inactive
+                val tint = if (active && isDock) dockAccent else if (active) Latte else inactive
                 Column(Modifier.weight(1f).graphicsLayer { scaleX = scale.value; scaleY = scale.value }
                     .clip(RoundedCornerShape(15.dp))
                     .background(if (hover) Color(0x0EFFFFFF) else Color.Transparent)
@@ -64,7 +71,7 @@ internal fun TabRail(
                     .heightIn(min = 48.dp).padding(vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-                    icon?.invoke(index, if (active) Amber else tint)
+                    icon?.invoke(index, if (active) accent else tint)
                     Text(label, color = tint, style = if (icon == null) MaterialTheme.typography.labelLarge
                         else MaterialTheme.typography.labelMedium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)

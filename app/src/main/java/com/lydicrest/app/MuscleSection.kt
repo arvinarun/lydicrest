@@ -96,11 +96,12 @@ internal fun MuscleSection(
 }
 
 @Composable
-internal fun ExerciseRow(name: String, action: String, onClick: () -> Unit) {
+internal fun ExerciseRow(name: String, action: String = "", onClick: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().background(Ink.copy(alpha = .62f), RoundedCornerShape(13.dp))
-        .clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .heightIn(min = if (onClick == null) 42.dp else 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Text(action, color = Latte, style = MaterialTheme.typography.labelMedium)
+        if (action.isNotEmpty()) Text(action, color = Latte, style = MaterialTheme.typography.labelMedium)
     }
 }

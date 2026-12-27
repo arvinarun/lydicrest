@@ -168,7 +168,7 @@ private fun Dashboard(
     val date = remember(now) { Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()) }
     val targets = remember(categories) { categories.groupBy { it.muscleGroupId } }
     val exerciseNames = remember(exercises) {
-        exercises.groupBy { it.categoryId }.mapValues { (_, items) -> items.joinToString(" / ") { it.name } }
+        exercises.groupBy { it.categoryId }.mapValues { (_, items) -> items.map { it.name } }
     }
     LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -204,44 +204,26 @@ private fun Dashboard(
 }
 
 @Composable
-private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exerciseNames: Map<String, String>, weeklyCounts: Map<String, Int>) {
+private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exerciseNames: Map<String, List<String>>, weeklyCounts: Map<String, Int>) {
     var expanded by rememberSaveable(group.id) { mutableStateOf(false) }
     val done = categories.sumOf { weeklyCounts[it.id] ?: 0 }
     val goal = categories.sumOf { it.weeklyMinimum }
-    LedgerRow {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth().clickable(
-                onClickLabel = if (expanded) "Hide details" else "Show details"
-            ) { expanded = !expanded }.heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(group.name, style = MaterialTheme.typography.titleLarge)
-                    Text("$done of $goal sets", style = MaterialTheme.typography.bodySmall, color = Mist)
-                }
-                Text(if (goal > 0) "${done.toLong() * 100 / goal}%" else "—",
-                    style = MaterialTheme.typography.titleLarge, color = if (done > 0) Latte else Mist)
-                Spacer(Modifier.width(12.dp))
-                Chevron(expanded)
+    MuscleSection(group.id, group.name, expanded, { expanded = !expanded }, summary = {
+        ProgressIndicator(done, goal)
+    }) {
+        categories.forEach { category ->
+            val names = exerciseNames[category.id].orEmpty()
+            val qualifier = when {
+                category.isSkill -> " · skill"
+                category.isAnchor -> " · anchor"
+                else -> ""
             }
-            AnimatedVisibility(expanded, enter = fadeIn(tween(95)) + expandVertically(tween(170, easing = glide)),
-                exit = fadeOut(tween(70)) + shrinkVertically(tween(135, easing = glide))) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    categories.forEach { category ->
-                        Column {
-                            val qualifier = when {
-                                category.isSkill -> " · skill"
-                                category.isAnchor -> " · anchor"
-                                else -> ""
-                            }
-                            Text("${category.name} · ${category.weeklyMinimum}$qualifier", style = MaterialTheme.typography.titleSmall)
-                            ProgressIndicator(weeklyCounts[category.id] ?: 0, category.weeklyMinimum)
-                            Text(
-                                exerciseNames[category.id].orEmpty(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
+            Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (names.singleOrNull() != category.name || qualifier.isNotEmpty()) {
+                    Text("${category.name}$qualifier", style = MaterialTheme.typography.titleSmall)
                 }
+                ProgressIndicator(weeklyCounts[category.id] ?: 0, category.weeklyMinimum)
+                names.forEach { name -> ExerciseRow(name) }
             }
         }
     }
