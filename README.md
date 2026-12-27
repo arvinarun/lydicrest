@@ -1,6 +1,6 @@
 # Lydicrest
 
-Lydicrest is a local-first Android workout tracker. The current source contains the agreed 111-set exercise catalog, workout selection, persistent sessions, individual set entry, weekly progress, history, editable bodyweight entries, an editable exercise library, CSV/XLSX exports, and full JSON backup/restore. Completed workouts can be edited. The progress screen shows exercise history, best logged sets, and selectable month totals; workout summaries show simple personal records.
+Lydicrest is a local-first Android workout tracker. The current source contains the agreed 111-set exercise catalog, workout selection, persistent sessions, focused exercise entry with saved completion, weekly progress, history, editable bodyweight entries, an editable exercise library, CSV/XLSX exports, and full JSON backup/restore. Completed workouts can be edited. The progress screen shows exercise history, best logged sets, and selectable month totals; workout summaries show simple personal records.
 
 ## Open and build
 
@@ -19,7 +19,7 @@ GitHub Actions runs a debug build with Gradle 8.13 and uploads the APK as a work
 ## Data safety
 
 - Application ID: `com.lydicrest.app`. Keep it stable for updates.
-- Database: `lydicrest.db`, Room schema version 1. Never use destructive migration on user data. Full restore validates and previews a selected backup before replacing local tables in one transaction.
+- Database: `lydicrest.db`, Room schema version 2 with an explicit 1→2 migration for exercise completion. Never use destructive migration on user data. Full restore validates and previews a selected backup before replacing local tables in one transaction.
 - Seed IDs are stable. Exercise names in workout records are snapshots so library edits can preserve history.
 - Set entry and bodyweight default to kg where weight is used; kg/lb can be changed at entry time, with an entered value converted when toggled. Pin and machine values remain separate from weight units.
 - Core app code does not request internet access.

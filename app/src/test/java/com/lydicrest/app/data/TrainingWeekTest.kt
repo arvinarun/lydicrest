@@ -27,4 +27,10 @@ class TrainingWeekTest {
         assertEquals(LocalDate.of(2026, 12, 1), Instant.ofEpochMilli(month.startEpochMs).atZone(zone).toLocalDate())
         assertEquals(LocalDate.of(2027, 1, 1), Instant.ofEpochMilli(month.endEpochMs).atZone(zone).toLocalDate())
     }
+
+    @Test fun nextRefreshUsesLocalMidnightAcrossDaylightSaving() {
+        val zone = ZoneId.of("America/New_York")
+        val next = nextLocalMidnightEpochMs(Instant.parse("2026-03-08T12:00:00Z"), zone)
+        assertEquals(LocalDate.of(2026, 3, 9), Instant.ofEpochMilli(next).atZone(zone).toLocalDate())
+    }
 }

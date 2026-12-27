@@ -16,9 +16,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.lydicrest.app.data.AppDatabase
 import com.lydicrest.app.data.Exercise
@@ -38,6 +41,7 @@ import com.lydicrest.app.data.MuscleGroup
 import com.lydicrest.app.data.TargetCategory
 import com.lydicrest.app.data.WorkoutRepository
 import com.lydicrest.app.data.trainingWeek
+import com.lydicrest.app.data.nextLocalMidnightEpochMs
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
@@ -52,9 +56,32 @@ class MainActivity : ComponentActivity() {
 }
 
 private val LydicrestColors = darkColorScheme(
-    primary = Color(0xFF90C7B4),
-    background = Color(0xFF111714),
-    surface = Color(0xFF1B2420),
+    primary = Color(0xFFE8BC82),
+    onPrimary = Color(0xFF211A12),
+    secondary = Color(0xFFAEC5C0),
+    background = Color(0xFF141719),
+    surface = Color(0xFF202528),
+    surfaceVariant = Color(0xFF2C3335),
+    surfaceContainer = Color(0xFF202528),
+    surfaceContainerHigh = Color(0xFF2B3134),
+    outline = Color(0xFF566063),
+    onSurface = Color(0xFFF2EEE7),
+    onSurfaceVariant = Color(0xFFC0C8C6),
+)
+
+private val baseType = Typography()
+private val LydicrestType = Typography(
+    headlineLarge = baseType.headlineLarge.copy(fontFamily = FontFamily.SansSerif),
+    headlineMedium = baseType.headlineMedium.copy(fontFamily = FontFamily.SansSerif),
+    titleLarge = baseType.titleLarge.copy(fontFamily = FontFamily.SansSerif),
+    titleMedium = baseType.titleMedium.copy(fontFamily = FontFamily.SansSerif),
+    titleSmall = baseType.titleSmall.copy(fontFamily = FontFamily.SansSerif),
+    bodyLarge = baseType.bodyLarge.copy(fontFamily = FontFamily.SansSerif),
+    bodyMedium = baseType.bodyMedium.copy(fontFamily = FontFamily.SansSerif),
+    bodySmall = baseType.bodySmall.copy(fontFamily = FontFamily.SansSerif),
+    labelLarge = baseType.labelLarge.copy(fontFamily = FontFamily.SansSerif),
+    labelMedium = baseType.labelMedium.copy(fontFamily = FontFamily.SansSerif),
+    labelSmall = baseType.labelSmall.copy(fontFamily = FontFamily.SansSerif),
 )
 
 @Composable
@@ -67,8 +94,9 @@ private fun LydicrestScreen(database: AppDatabase) {
     var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
+            val nextMidnight = nextLocalMidnightEpochMs(Instant.ofEpochMilli(System.currentTimeMillis()), ZoneId.systemDefault())
+            delay((nextMidnight - System.currentTimeMillis()).coerceAtLeast(1_000))
             clockNow = System.currentTimeMillis()
-            delay(1_000)
         }
     }
     val week = remember(clockNow) { trainingWeek(Instant.ofEpochMilli(clockNow), ZoneId.systemDefault()) }
@@ -101,7 +129,7 @@ private fun LydicrestScreen(database: AppDatabase) {
         }
     }
 
-    MaterialTheme(colorScheme = LydicrestColors) {
+    MaterialTheme(colorScheme = LydicrestColors, typography = LydicrestType) {
         Scaffold { padding ->
             when {
                 activeWorkout != null -> ActiveWorkoutScreen(
@@ -175,26 +203,29 @@ private fun LydicrestScreen(database: AppDatabase) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item {
-                        Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text("Lydicrest", style = MaterialTheme.typography.headlineLarge)
-                            Text("Exercise library", color = MaterialTheme.colorScheme.primary)
-                            Text("This week · $weeklyTotal / $weeklyMinimum sets",
-                                modifier = Modifier.padding(top = 16.dp))
-                            ProgressIndicator(weeklyTotal, weeklyMinimum)
-                            Button(onClick = { selecting = true }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                                Text("Start workout")
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text("YOUR WEEK", color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelLarge)
+                                    Text("$weeklyTotal of $weeklyMinimum sets", style = MaterialTheme.typography.headlineMedium)
+                                    ProgressIndicator(weeklyTotal, weeklyMinimum)
+                                    Button(onClick = { selecting = true }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Start workout")
+                                    }
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(onClick = { showHistory = true }, modifier = Modifier.weight(1f)) { Text("History") }
-                                Button(onClick = { showProgress = true }, modifier = Modifier.weight(1f)) { Text("Progress") }
+                                OutlinedButton(onClick = { showHistory = true }, modifier = Modifier.weight(1f)) { Text("History") }
+                                OutlinedButton(onClick = { showProgress = true }, modifier = Modifier.weight(1f)) { Text("Progress") }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(onClick = { showBodyweight = true }, modifier = Modifier.weight(1f)) { Text("Bodyweight") }
-                                Button(onClick = { showLibraryManager = true }, modifier = Modifier.weight(1f)) { Text("Library") }
+                                OutlinedButton(onClick = { showBodyweight = true }, modifier = Modifier.weight(1f)) { Text("Bodyweight") }
+                                OutlinedButton(onClick = { showLibraryManager = true }, modifier = Modifier.weight(1f)) { Text("Library") }
                             }
-                            Button(onClick = { showExport = true }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Export and backup")
-                            }
+                            TextButton(onClick = { showExport = true }) { Text("Export and backup") }
+                            Text("Muscle groups", style = MaterialTheme.typography.titleLarge)
                         }
                     }
                     items(groups, key = { it.id }) { group ->

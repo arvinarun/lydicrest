@@ -43,7 +43,10 @@ fun ProgressScreen(
     val dao = database.dao()
     val categories by remember(database) { dao.observeAllCategories() }.collectAsState(initial = emptyList())
     val exercises by remember(database) { dao.observeAllExercises() }.collectAsState(initial = emptyList())
-    val performance by remember(database) { dao.observePerformance() }.collectAsState(initial = emptyList())
+    var selectedExerciseId by remember { mutableStateOf<String?>(null) }
+    val performance by remember(database, selectedExerciseId) {
+        dao.observeExercisePerformance(selectedExerciseId.orEmpty())
+    }.collectAsState(initial = emptyList())
     val finishedWorkouts by remember(database) { dao.observeFinishedWorkouts() }.collectAsState(initial = emptyList())
     var monthOffset by remember { mutableStateOf(0) }
     val week = remember(nowEpochMs) { trainingWeek(Instant.ofEpochMilli(nowEpochMs), ZoneId.systemDefault()) }
@@ -55,7 +58,6 @@ fun ProgressScreen(
         .collectAsState(initial = emptyList())
     val monthlyCounts by remember(database, month) { dao.observeWeeklyCategoryCounts(month.startEpochMs, month.endEpochMs) }
         .collectAsState(initial = emptyList())
-    var selectedExerciseId by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = selectedExerciseId != null) { selectedExerciseId = null }
     val weeklyByCategory = weeklyCounts.associate { it.categoryId to it.completedSets }
     val monthlyByCategory = monthlyCounts.associate { it.categoryId to it.completedSets }
@@ -67,7 +69,7 @@ fun ProgressScreen(
     ) {
         val selected = exercises.firstOrNull { it.id == selectedExerciseId }
         if (selected != null) {
-            val history = performance.filter { it.exerciseId == selected.id }
+            val history = performance
             item {
                 Column {
                     Text(selected.name, style = MaterialTheme.typography.headlineMedium)

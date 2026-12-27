@@ -12,6 +12,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
 import androidx.room.withTransaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -114,6 +116,9 @@ interface LydicrestDao {
     @Query("SELECT logged_sets.*, workout_exercises.exerciseIdSnapshot AS exerciseId, workout_exercises.workoutId AS workoutId, workouts.startedAtEpochMs AS workoutStartedAtEpochMs FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id INNER JOIN workouts ON workout_exercises.workoutId = workouts.id WHERE logged_sets.completedAtEpochMs > 0 ORDER BY logged_sets.completedAtEpochMs DESC")
     fun observePerformance(): Flow<List<PerformanceEntry>>
 
+    @Query("SELECT logged_sets.*, workout_exercises.exerciseIdSnapshot AS exerciseId, workout_exercises.workoutId AS workoutId, workouts.startedAtEpochMs AS workoutStartedAtEpochMs FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id INNER JOIN workouts ON workout_exercises.workoutId = workouts.id WHERE workout_exercises.exerciseIdSnapshot = :exerciseId AND logged_sets.completedAtEpochMs > 0 ORDER BY logged_sets.completedAtEpochMs DESC")
+    fun observeExercisePerformance(exerciseId: String): Flow<List<PerformanceEntry>>
+
     @Query("SELECT logged_sets.* FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id INNER JOIN workouts ON workout_exercises.workoutId = workouts.id WHERE workout_exercises.exerciseIdSnapshot = :exerciseId AND workouts.startedAtEpochMs < :currentWorkoutStartEpochMs AND logged_sets.completedAtEpochMs > 0 ORDER BY workouts.startedAtEpochMs DESC, logged_sets.completedAtEpochMs DESC, logged_sets.sortOrder DESC LIMIT 1")
     fun observePreviousSet(exerciseId: String, currentWorkoutStartEpochMs: Long): Flow<LoggedSet?>
 
@@ -125,6 +130,9 @@ interface LydicrestDao {
 
     @Query("SELECT * FROM logged_sets WHERE id = :id LIMIT 1")
     suspend fun getLoggedSet(id: String): LoggedSet?
+
+    @Query("SELECT * FROM logged_sets WHERE workoutExerciseId = :workoutExerciseId ORDER BY sortOrder")
+    suspend fun getSetsForExercise(workoutExerciseId: String): List<LoggedSet>
 
     @Query("SELECT workout_exercises.categoryIdSnapshot AS categoryId, COUNT(*) AS completedSets FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id WHERE logged_sets.completedAtEpochMs >= :startEpochMs AND logged_sets.completedAtEpochMs < :endEpochMs GROUP BY workout_exercises.categoryIdSnapshot")
     fun observeWeeklyCategoryCounts(startEpochMs: Long, endEpochMs: Long): Flow<List<WeeklyCategoryCount>>
@@ -166,6 +174,7 @@ interface LydicrestDao {
     @Query("DELETE FROM target_categories") suspend fun clearCategories()
     @Query("DELETE FROM muscle_groups") suspend fun clearMuscleGroups()
     @Update suspend fun updateWorkout(item: Workout)
+    @Update suspend fun updateWorkoutExercise(item: WorkoutExercise)
     @Update suspend fun updateLoggedSet(item: LoggedSet)
     @Delete suspend fun deleteWorkoutExercise(item: WorkoutExercise)
     @Delete suspend fun deleteLoggedSet(item: LoggedSet)
@@ -188,7 +197,7 @@ data class PerformanceEntry(
         Workout::class, WorkoutGroup::class, WorkoutExercise::class,
         LoggedSet::class, BodyweightEntry::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -204,13 +213,18 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
+        private val migration1To2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE workout_exercises ADD COLUMN completedAtEpochMs INTEGER NOT NULL DEFAULT 0")
+            }
+        }
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
                 "lydicrest.db",
-            ).build().also { instance = it }
+            ).addMigrations(migration1To2).build().also { instance = it }
         }
     }
 }

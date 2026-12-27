@@ -24,3 +24,6 @@ fun trainingMonth(now: Instant, zone: ZoneId): TrainingMonth {
         endEpochMs = firstDay.plusMonths(1).atStartOfDay(zone).toInstant().toEpochMilli(),
     )
 }
+
+fun nextLocalMidnightEpochMs(now: Instant, zone: ZoneId): Long =
+    now.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()

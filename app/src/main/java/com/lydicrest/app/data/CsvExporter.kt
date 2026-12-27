@@ -35,7 +35,7 @@ class CsvExporter(private val database: AppDatabase, private val resolver: Conte
         writer(uri).use { out ->
             out.csvRow(
                 "workout_id", "started_at_local", "finished_at_local", "workout_duration_seconds", "selected_groups",
-                "workout_exercise_id", "exercise_source_id", "exercise_name", "muscle_group", "category_id", "category_name", "current_weekly_target",
+                "workout_exercise_id", "exercise_source_id", "exercise_name", "muscle_group", "category_id", "category_name", "current_weekly_target", "exercise_completed_at_local",
                 "set_order", "measurement_type", "weight_value", "weight_unit", "reps", "set_duration_seconds",
                 "machine_label", "machine_value", "completed_at_local", "complete",
             )
@@ -50,7 +50,7 @@ class CsvExporter(private val database: AppDatabase, private val resolver: Conte
                     selectedNames,
                 )
                 val exercises = exercisesByWorkout[workout.id].orEmpty()
-                if (exercises.isEmpty()) out.csvRow(*(base + List(17) { "" }).toTypedArray())
+                if (exercises.isEmpty()) out.csvRow(*(base + List(18) { "" }).toTypedArray())
                 exercises.forEach { exercise ->
                     val exerciseValues = listOf(
                         exercise.id,
@@ -60,6 +60,7 @@ class CsvExporter(private val database: AppDatabase, private val resolver: Conte
                         exercise.categoryIdSnapshot,
                         exercise.categoryNameSnapshot,
                         targetsById[exercise.categoryIdSnapshot]?.weeklyMinimum,
+                        exercise.completedAtEpochMs.takeIf { it > 0 }?.let(::localTime),
                     )
                     val sets = setsByExercise[exercise.id].orEmpty()
                     if (sets.isEmpty()) out.csvRow(*(base + exerciseValues + List(10) { "" }).toTypedArray())

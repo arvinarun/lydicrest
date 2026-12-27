@@ -47,7 +47,7 @@ class XlsxExporter(private val database: AppDatabase, private val resolver: Cont
                 }
             }
             zip.sheet("xl/worksheets/sheet2.xml", listOf(
-                "Workout ID", "Workout started (local)", "Muscle group", "Category", "Exercise", "Exercise source ID",
+                "Workout ID", "Workout started (local)", "Muscle group", "Category", "Exercise", "Exercise source ID", "Exercise completed (local)",
                 "Set order", "Measurement type", "Weight", "Weight unit", "Reps", "Set duration (seconds)",
                 "Machine label", "Machine value", "Completed (local)", "Complete",
             )) {
@@ -59,6 +59,7 @@ class XlsxExporter(private val database: AppDatabase, private val resolver: Cont
                     row(
                         workout.id, localDateTime(workout.startedAtEpochMs), exercise.muscleGroupNameSnapshot,
                         exercise.categoryNameSnapshot, exercise.exerciseNameSnapshot, exercise.exerciseIdSnapshot,
+                        exercise.completedAtEpochMs.takeIf { it > 0 }?.let(::localDateTime),
                         set.sortOrder + 1, set.measurementType, set.weightValue, set.weightUnit, set.reps,
                         set.durationSeconds, set.machineLabel, set.machineValue,
                         set.completedAtEpochMs.takeIf { it > 0 }?.let(::localDateTime), set.hasRequiredValues().toString(),

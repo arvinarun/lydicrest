@@ -1,6 +1,7 @@
 package com.lydicrest.app.data
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -83,6 +84,7 @@ data class WorkoutExercise(
     val categoryNameSnapshot: String,
     val muscleGroupNameSnapshot: String,
     val sortOrder: Int,
+    @ColumnInfo(defaultValue = "0") val completedAtEpochMs: Long = 0,
 )
 
 @Entity(

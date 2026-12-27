@@ -35,4 +35,12 @@ class WorkoutRulesTest {
         assertEquals(4_000L, completedAtAfterEdit(completed.copy(completedAtEpochMs = 4_000), completed, finished, 900_000))
         assertEquals(0L, completedAtAfterEdit(completed, draft, finished, 900_000))
     }
+
+    @Test fun exerciseCompletionRequiresPersistedValidSets() {
+        val draft = LoggedSet("s", "e", 0, "REPS_ONLY", reps = 10)
+        assertFalse(canCompleteExercise(emptyList()))
+        assertFalse(canCompleteExercise(listOf(draft)))
+        assertTrue(canCompleteExercise(listOf(draft.copy(completedAtEpochMs = 1_000))))
+        assertFalse(canCompleteExercise(listOf(draft.copy(completedAtEpochMs = 1_000), draft.copy(id = "s2"))))
+    }
 }

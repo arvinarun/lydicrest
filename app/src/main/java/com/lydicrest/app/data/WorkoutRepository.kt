@@ -50,16 +50,17 @@ class WorkoutRepository(private val database: AppDatabase) {
         ))
     }
 
-    suspend fun addExercise(workoutId: String, exerciseId: String) = database.withTransaction {
-        val workout = dao.getWorkout(workoutId) ?: return@withTransaction
-        val exercise = dao.getExercise(exerciseId) ?: return@withTransaction
-        val category = dao.getCategory(exercise.categoryId) ?: return@withTransaction
-        val group = dao.getMuscleGroup(category.muscleGroupId) ?: return@withTransaction
+    suspend fun addExercise(workoutId: String, exerciseId: String): String? = database.withTransaction {
+        dao.getWorkout(workoutId) ?: return@withTransaction null
+        val exercise = dao.getExercise(exerciseId) ?: return@withTransaction null
+        val category = dao.getCategory(exercise.categoryId) ?: return@withTransaction null
+        val group = dao.getMuscleGroup(category.muscleGroupId) ?: return@withTransaction null
         if (exercise.archived || category.archived || dao.selectedGroupCount(workoutId, group.id) == 0) {
-            return@withTransaction
+            return@withTransaction null
         }
+        val id = UUID.randomUUID().toString()
         dao.insertWorkoutExercise(WorkoutExercise(
-            id = UUID.randomUUID().toString(),
+            id = id,
             workoutId = workoutId,
             exerciseIdSnapshot = exercise.id,
             categoryIdSnapshot = category.id,
@@ -69,9 +70,21 @@ class WorkoutRepository(private val database: AppDatabase) {
             muscleGroupNameSnapshot = group.name,
             sortOrder = (dao.maxExerciseOrder(workoutId) ?: -1) + 1,
         ))
+        id
     }
 
     suspend fun removeExercise(item: WorkoutExercise) = dao.deleteWorkoutExercise(item)
+
+    suspend fun setExerciseCompleted(id: String, completed: Boolean) = database.withTransaction {
+        val exercise = dao.getWorkoutExercise(id) ?: return@withTransaction
+        if (completed) {
+            val sets = dao.getSetsForExercise(id)
+            require(canCompleteExercise(sets))
+        }
+        dao.updateWorkoutExercise(exercise.copy(
+            completedAtEpochMs = if (completed) System.currentTimeMillis() else 0,
+        ))
+    }
 
     suspend fun addSet(workoutExerciseId: String, type: String) = database.withTransaction {
         val parent = dao.getWorkoutExercise(workoutExerciseId) ?: return@withTransaction
@@ -82,9 +95,14 @@ class WorkoutRepository(private val database: AppDatabase) {
             sortOrder = (dao.maxSetOrder(workoutExerciseId) ?: -1) + 1,
             measurementType = type,
         ))
+        if (parent.completedAtEpochMs > 0) dao.updateWorkoutExercise(parent.copy(completedAtEpochMs = 0))
     }
 
-    suspend fun removeSet(item: LoggedSet) = dao.deleteLoggedSet(item)
+    suspend fun removeSet(item: LoggedSet) = database.withTransaction {
+        val parent = dao.getWorkoutExercise(item.workoutExerciseId) ?: return@withTransaction
+        dao.deleteLoggedSet(item)
+        if (parent.completedAtEpochMs > 0) dao.updateWorkoutExercise(parent.copy(completedAtEpochMs = 0))
+    }
 
     suspend fun changeSetType(id: String, type: String) = mutateSet(id) {
         it.copy(
@@ -119,6 +137,7 @@ class WorkoutRepository(private val database: AppDatabase) {
         val changed = change(original)
         val completedAt = completedAtAfterEdit(original, changed, workout, System.currentTimeMillis())
         dao.updateLoggedSet(changed.copy(completedAtEpochMs = completedAt))
+        if (parent.completedAtEpochMs > 0) dao.updateWorkoutExercise(parent.copy(completedAtEpochMs = 0))
     }
 }
 
@@ -134,6 +153,9 @@ fun LoggedSet.hasRequiredValues(): Boolean = when (measurementType) {
     "TIME_ONLY" -> durationSeconds != null && durationSeconds > 0
     else -> false
 }
+
+fun canCompleteExercise(sets: List<LoggedSet>): Boolean =
+    sets.isNotEmpty() && sets.all { it.completedAtEpochMs > 0 && it.hasRequiredValues() }
 
 fun completedAtAfterEdit(original: LoggedSet, changed: LoggedSet, workout: Workout, nowEpochMs: Long): Long =
     if (!changed.hasRequiredValues()) 0

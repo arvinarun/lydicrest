@@ -21,6 +21,9 @@ Updated: 2026-12-27
 - Added a compact home layout with an overall weekly set total and direct access to progress, history, library, bodyweight, and backup (pending CI and device testing).
 - Added collapsible home library cards and Android Back navigation through subpages and edit views (pending CI and device testing).
 - Added a validated restore preview with workout, set, exercise, and bodyweight counts before replacing local data (pending CI and device testing).
+- Limited timer refreshes to running workouts; weekly and monthly screens now refresh at the device's next local midnight instead of every second (pending CI and device testing).
+- Exercise history now queries only the selected exercise instead of loading all recorded sets into the progress screen (pending CI and device testing).
+- Reworked active workout into a compact exercise list and a focused set entry screen. Complete exercise saves its collapsed state; older databases migrate without clearing history. CSV/XLSX exports include exercise completion time. Added an original charcoal and warm accent theme (pending CI and device testing).
 
 ## Repository handoff
 
@@ -30,13 +33,14 @@ Updated: 2026-12-27
 ## Verification
 
 - GitHub Actions runs unit tests and builds a debug APK on pushes. The user handles commits and pushes; current source changes still need a build.
-- The user confirmed the earlier debug APK installed and opened on their phone. Workout behavior, backup/restore, and later changes still need device testing. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
+- The user confirmed the debug APK opened on their phone and a full backup/restore worked. Later changes still need device testing. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
 
 ## Next tasks
 
 1. Test the full workout flow on a phone, including restart recovery and completed workout editing.
-2. Test backup/restore and exports on a device.
+2. Test CSV/XLSX exports and later changes on a device.
 3. Establish the private stable signing key, then test in-place APK upgrades with existing workout history.
+4. Review the focused exercise flow and visual spacing with the user on a phone, then refine it from their feedback.
 
 ## Technical decisions
 
@@ -55,6 +59,6 @@ Updated: 2026-12-27
 - Monthly totals can be browsed month by month; a longer trend visualization is not yet included.
 - Personal records use best logged values within compatible measurement formats. Weighted sets compare load first, then reps or time, without estimated strength calculations.
 - App/device restart recovery and current screen flows need device testing.
-- The latest UI and bodyweight changes still need a build and device test.
+- The focused exercise flow, Room 1→2 migration, and updated theme still need a build and device test.
 - Local Gradle wrapper generation and Android builds require a machine with the Android toolchain; CI can build without a wrapper.
 - CI's default debug signing key changes between runners; do not rely on these APKs for in-place updates until stable signing is configured.

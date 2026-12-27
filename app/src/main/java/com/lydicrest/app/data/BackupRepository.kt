@@ -139,6 +139,7 @@ private fun encode(data: BackupData): JSONObject = JSONObject().apply {
         "categoryIdSnapshot" to it.categoryIdSnapshot, "muscleGroupIdSnapshot" to it.muscleGroupIdSnapshot,
         "exerciseNameSnapshot" to it.exerciseNameSnapshot, "categoryNameSnapshot" to it.categoryNameSnapshot,
         "muscleGroupNameSnapshot" to it.muscleGroupNameSnapshot, "sortOrder" to it.sortOrder,
+        "completedAtEpochMs" to it.completedAtEpochMs,
     ) })
     put("sets", array(data.sets) { record(
         "id" to it.id, "workoutExerciseId" to it.workoutExerciseId, "sortOrder" to it.sortOrder,
@@ -184,7 +185,7 @@ private fun decode(root: JSONObject): BackupData {
             exerciseIdSnapshot = it.getString("exerciseIdSnapshot"), categoryIdSnapshot = it.getString("categoryIdSnapshot"),
             muscleGroupIdSnapshot = it.getString("muscleGroupIdSnapshot"), exerciseNameSnapshot = it.getString("exerciseNameSnapshot"),
             categoryNameSnapshot = it.getString("categoryNameSnapshot"), muscleGroupNameSnapshot = it.getString("muscleGroupNameSnapshot"),
-            sortOrder = it.getInt("sortOrder"),
+            sortOrder = it.getInt("sortOrder"), completedAtEpochMs = it.optLong("completedAtEpochMs", 0),
         ) },
         sets = root.records("sets") { LoggedSet(
             id = it.getString("id"), workoutExerciseId = it.getString("workoutExerciseId"),
@@ -222,6 +223,7 @@ internal fun validateBackup(data: BackupData) {
     require(data.exercises.all { it.categoryId in categoryIds })
     require(data.workoutGroups.all { it.workoutId in workoutIds && it.muscleGroupId in groupIds })
     require(data.workoutExercises.all { it.workoutId in workoutIds })
+    require(data.workoutExercises.all { it.completedAtEpochMs >= 0 })
     require(data.sets.all { it.workoutExerciseId in workoutExerciseIds })
     require(data.workouts.all { it.startedAtEpochMs > 0 && it.elapsedBeforeRunMs >= 0 &&
         (it.finishedAtEpochMs == null || it.finishedAtEpochMs >= it.startedAtEpochMs) &&
