@@ -71,6 +71,33 @@ interface LydicrestDao {
     @Query("SELECT * FROM bodyweight_entries ORDER BY recordedAtEpochMs DESC")
     fun observeBodyweightEntries(): Flow<List<BodyweightEntry>>
 
+    @Query("SELECT * FROM muscle_groups ORDER BY sortOrder")
+    suspend fun allMuscleGroups(): List<MuscleGroup>
+
+    @Query("SELECT * FROM target_categories")
+    suspend fun allCategories(): List<TargetCategory>
+
+    @Query("SELECT * FROM exercises")
+    suspend fun allExercises(): List<Exercise>
+
+    @Query("SELECT * FROM workouts")
+    suspend fun allWorkouts(): List<Workout>
+
+    @Query("SELECT * FROM workouts WHERE finishedAtEpochMs IS NOT NULL ORDER BY startedAtEpochMs")
+    suspend fun allFinishedWorkouts(): List<Workout>
+
+    @Query("SELECT * FROM workout_groups ORDER BY workoutId, sortOrder")
+    suspend fun allWorkoutGroups(): List<WorkoutGroup>
+
+    @Query("SELECT * FROM workout_exercises ORDER BY workoutId, sortOrder")
+    suspend fun allWorkoutExercises(): List<WorkoutExercise>
+
+    @Query("SELECT * FROM logged_sets ORDER BY workoutExerciseId, sortOrder")
+    suspend fun allLoggedSets(): List<LoggedSet>
+
+    @Query("SELECT * FROM bodyweight_entries ORDER BY recordedAtEpochMs")
+    suspend fun allBodyweightEntries(): List<BodyweightEntry>
+
     @Query("SELECT * FROM workout_groups WHERE workoutId = :workoutId ORDER BY sortOrder")
     fun observeWorkoutGroups(workoutId: String): Flow<List<WorkoutGroup>>
 
@@ -118,6 +145,20 @@ interface LydicrestDao {
     @Insert suspend fun insertWorkoutExercise(item: WorkoutExercise)
     @Insert suspend fun insertLoggedSet(item: LoggedSet)
     @Insert suspend fun insertBodyweightEntry(item: BodyweightEntry)
+    @Insert suspend fun restoreWorkouts(items: List<Workout>)
+    @Insert suspend fun restoreWorkoutGroups(items: List<WorkoutGroup>)
+    @Insert suspend fun restoreWorkoutExercises(items: List<WorkoutExercise>)
+    @Insert suspend fun restoreLoggedSets(items: List<LoggedSet>)
+    @Insert suspend fun restoreBodyweightEntries(items: List<BodyweightEntry>)
+
+    @Query("DELETE FROM logged_sets") suspend fun clearLoggedSets()
+    @Query("DELETE FROM workout_exercises") suspend fun clearWorkoutExercises()
+    @Query("DELETE FROM workout_groups") suspend fun clearWorkoutGroups()
+    @Query("DELETE FROM workouts") suspend fun clearWorkouts()
+    @Query("DELETE FROM bodyweight_entries") suspend fun clearBodyweightEntries()
+    @Query("DELETE FROM exercises") suspend fun clearExercises()
+    @Query("DELETE FROM target_categories") suspend fun clearCategories()
+    @Query("DELETE FROM muscle_groups") suspend fun clearMuscleGroups()
     @Update suspend fun updateWorkout(item: Workout)
     @Update suspend fun updateLoggedSet(item: LoggedSet)
     @Delete suspend fun deleteWorkoutExercise(item: WorkoutExercise)

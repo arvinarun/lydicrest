@@ -80,6 +80,7 @@ private fun LydicrestScreen(database: AppDatabase) {
     var showHistory by remember { mutableStateOf(false) }
     var showBodyweight by remember { mutableStateOf(false) }
     var showLibraryManager by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
     var selectedWorkoutId by remember { mutableStateOf<String?>(null) }
 
     MaterialTheme(colorScheme = LydicrestColors) {
@@ -122,6 +123,11 @@ private fun LydicrestScreen(database: AppDatabase) {
                     onBack = { showLibraryManager = false },
                     modifier = Modifier.padding(padding),
                 )
+                showExport -> ExportScreen(
+                    database = database,
+                    onBack = { showExport = false },
+                    modifier = Modifier.padding(padding),
+                )
                 selecting -> GroupSelectionScreen(
                     groups = groups,
                     categories = categories,
@@ -155,6 +161,9 @@ private fun LydicrestScreen(database: AppDatabase) {
                             }
                             Button(onClick = { showLibraryManager = true }, modifier = Modifier.padding(top = 8.dp)) {
                                 Text("Edit library")
+                            }
+                            Button(onClick = { showExport = true }, modifier = Modifier.padding(top = 8.dp)) {
+                                Text("Export data")
                             }
                         }
                     }

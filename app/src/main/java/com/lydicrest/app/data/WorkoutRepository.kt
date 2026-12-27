@@ -106,6 +106,7 @@ class WorkoutRepository(private val database: AppDatabase) {
     }
 
     suspend fun updateSetWeight(id: String, value: Double?, unit: String) = mutateSet(id) {
+        require(value == null || (value.isFinite() && value >= 0))
         it.copy(weightValue = value, weightUnit = unit)
     }
 

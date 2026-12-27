@@ -13,6 +13,7 @@ Updated: 2026-12-27
 - Added pause, resume, finish, and timestamp-based timer restoration. Draft sets remain incomplete until the required values are entered.
 - Added previous set comparison, a subtle last-picked hint for alternatives, and read-only workout history and detail screens.
 - Added dated bodyweight entries and an exercise library editor for categories, weekly targets, alternatives, measurement defaults, group reassignment, and archive/restore.
+- Added local CSV exports for workouts and bodyweight, plus full JSON backup and atomic replace restore through Android's document picker (pending CI and device testing).
 
 ## Repository handoff
 
@@ -21,15 +22,15 @@ Updated: 2026-12-27
 
 ## Verification
 
-- GitHub Actions passed unit tests and built debug APKs through commit `445f545`. The newest local signing changes have not run in CI yet.
+- GitHub Actions passed unit tests and built debug APKs through commit `66e145b`. The newest local CSV and backup changes have not run in CI yet.
 - Device install and behavior test pending. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
 
 ## Next tasks
 
-1. Run CI on the signing change and verify the current APK on a device.
+1. Run CI on the CSV/backup change and review the current phone smoke test.
 2. Add weekly before/after progress and personal records to the completed workout summary.
 3. Add completed workout editing and a configurable weight unit.
-4. Add backup/restore and CSV/XLSX export. Establish stable signing, then upgrade-test with existing workout history.
+4. Add XLSX export. Establish the private stable signing key, then test backup/restore and in-place APK upgrades with existing workout history.
 
 ## Technical decisions
 
@@ -41,11 +42,12 @@ Updated: 2026-12-27
 - Week boundaries use the device's local Monday-to-Sunday calendar; counts use set completion timestamps.
 - Library entries are archived instead of physically deleted. Workout exercise rows keep name/category/group snapshots.
 - CI can use a stable keystore from four GitHub Actions secrets; without them, it still produces a temporary-key debug APK. The private key is not committed.
+- Full restore validates a backup before clearing data, then replaces all tables in a single transaction. Backups capture an active timer as paused.
 
 ## Known limitations
 
 - Workout history and the basic summary are read-only; completed workout editing, before/after weekly progress, and personal records are pending.
 - App/device restart recovery and current screen flows need device testing.
-- The signing changes have not been compiled; the current debug APK has not been installed and tested.
+- CSV and backup changes have not been compiled; phone smoke testing of the current debug APK is pending.
 - Local Gradle wrapper generation and Android builds require a machine with the Android toolchain; CI can build without a wrapper.
 - CI's default debug signing key changes between runners; do not rely on these APKs for in-place updates until stable signing is configured.

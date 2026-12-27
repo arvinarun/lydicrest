@@ -75,8 +75,9 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
                 value = weightText,
                 onValueChange = { text ->
                     weightText = text
-                    if (text.isBlank() || text.toDoubleOrNull() != null) {
-                        scope.launch { repository.updateSetWeight(set.id, text.toDoubleOrNull(), "kg") }
+                    val parsed = text.toDoubleOrNull()
+                    if (text.isBlank() || (parsed != null && parsed.isFinite() && parsed >= 0)) {
+                        scope.launch { repository.updateSetWeight(set.id, parsed, "kg") }
                     }
                 },
                 label = { Text(if (type == "ADDED_WEIGHT_REPS") "Additional weight (kg)" else "Weight (kg)") },
