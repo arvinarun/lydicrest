@@ -10,6 +10,11 @@ Updated: 2026-12-27
 - Seeded 9 muscle groups, 32 target categories, and all exercises in the handover. Weekly minimums sum to 111 sets, including 4 skill sets.
 - Added a read-only exercise library screen.
 
+## Repository handoff
+
+- Local branch main has two local commits ahead of GitHub. The user will push manually.
+- Keep using this project folder after the user renames it to lowercase lydicrest.
+
 ## Verification
 
 - Source and catalog structure checked locally. Catalog invariants now have a unit test (pending execution).
