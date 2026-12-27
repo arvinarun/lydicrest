@@ -29,6 +29,7 @@ import com.lydicrest.app.data.AppDatabase
 import com.lydicrest.app.data.BodyweightRepository
 import com.lydicrest.app.data.convertWeight
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
@@ -41,7 +42,10 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf("kg") }
+    var dateText by remember { mutableStateOf(LocalDate.now().toString()) }
     val weight = input.toDoubleOrNull()
+    val date = runCatching { LocalDate.parse(dateText) }.getOrNull()
+        ?.takeIf { it.year >= 1971 && !it.isAfter(LocalDate.now()) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -68,24 +72,95 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                 }) {
                     Text("Unit: $unit · tap to change")
                 }
+                OutlinedTextField(
+                    value = dateText,
+                    onValueChange = { dateText = it },
+                    label = { Text("Date (YYYY-MM-DD)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Button(
                     onClick = {
                         val value = weight ?: return@Button
-                        scope.launch { repository.record(value, unit) }
+                        val selectedDate = date ?: return@Button
+                        val selectedUnit = unit
+                        val epochMs = selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        scope.launch { repository.record(value, selectedUnit, epochMs) }
                         input = ""
                     },
-                    enabled = weight != null && weight.isFinite() && weight > 0,
+                    enabled = weight != null && weight.isFinite() && weight > 0 && date != null,
                 ) { Text("Log bodyweight") }
             }
         }
         if (entries.isEmpty()) item { Text("No bodyweight entries yet.") }
         items(entries, key = { it.id }) { entry ->
+            var editing by remember(entry.id) { mutableStateOf(false) }
+            var editText by remember(entry.id) { mutableStateOf(entry.weightValue.toString()) }
+            var editUnit by remember(entry.id) { mutableStateOf(entry.weightUnit) }
+            var editDateText by remember(entry.id) {
+                mutableStateOf(Instant.ofEpochMilli(entry.recordedAtEpochMs).atZone(ZoneId.systemDefault()).toLocalDate().toString())
+            }
+            var confirmDelete by remember(entry.id) { mutableStateOf(false) }
+            val editWeight = editText.toDoubleOrNull()
+            val editDate = runCatching { LocalDate.parse(editDateText) }.getOrNull()
+                ?.takeIf { it.year >= 1971 && !it.isAfter(LocalDate.now()) }
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${entry.weightValue} ${entry.weightUnit}", style = MaterialTheme.typography.titleMedium)
                     Text(DateTimeFormatter.ofPattern("d MMM yyyy").format(
                         Instant.ofEpochMilli(entry.recordedAtEpochMs).atZone(ZoneId.systemDefault()),
                     ))
+                    TextButton(onClick = {
+                        editing = !editing
+                        confirmDelete = false
+                        editText = entry.weightValue.toString()
+                        editUnit = entry.weightUnit
+                        editDateText = Instant.ofEpochMilli(entry.recordedAtEpochMs).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+                    }) { Text(if (editing) "Cancel" else "Edit") }
+                    if (editing) {
+                        OutlinedTextField(
+                            value = editText,
+                            onValueChange = { editText = it },
+                            label = { Text("Bodyweight ($editUnit)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextButton(onClick = {
+                            val nextUnit = if (editUnit == "kg") "lb" else "kg"
+                            editText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+                                ?.let { editText = convertWeight(it, editUnit, nextUnit).toString() }
+                            editUnit = nextUnit
+                        }) { Text("Unit: $editUnit · tap to change") }
+                        OutlinedTextField(
+                            value = editDateText,
+                            onValueChange = { editDateText = it },
+                            label = { Text("Date (YYYY-MM-DD)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Button(
+                            onClick = {
+                                val value = editWeight ?: return@Button
+                                val selectedDate = editDate ?: return@Button
+                                val selectedUnit = editUnit
+                                val oldDate = Instant.ofEpochMilli(entry.recordedAtEpochMs).atZone(ZoneId.systemDefault()).toLocalDate()
+                                val epochMs = if (selectedDate == oldDate) entry.recordedAtEpochMs else
+                                    selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                                scope.launch { repository.update(entry, value, selectedUnit, epochMs) }
+                                editing = false
+                            },
+                            enabled = editWeight != null && editWeight.isFinite() && editWeight > 0 && editDate != null,
+                        ) { Text("Save") }
+                        TextButton(onClick = { confirmDelete = true }) { Text("Delete entry") }
+                        if (confirmDelete) {
+                            Text("Delete this bodyweight entry?")
+                            TextButton(onClick = {
+                                scope.launch { repository.delete(entry) }
+                            }) { Text("Confirm delete") }
+                            TextButton(onClick = { confirmDelete = false }) { Text("Keep entry") }
+                        }
+                    }
                 }
             }
         }

@@ -79,7 +79,7 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
                     ?.let { weightText = convertWeight(it, weightUnit, nextUnit).toString() }
                 weightUnit = nextUnit
                 val validWeight = weightText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
-                scope.launch { repository.updateSetWeight(set.id, validWeight, weightUnit) }
+                scope.launch { repository.updateSetWeight(set.id, validWeight, nextUnit) }
             }) { Text("Unit: $weightUnit · tap to change") }
             OutlinedTextField(
                 value = weightText,
@@ -87,7 +87,8 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
                     weightText = text
                     val parsed = text.toDoubleOrNull()
                     if (text.isBlank() || (parsed != null && parsed.isFinite() && parsed >= 0)) {
-                        scope.launch { repository.updateSetWeight(set.id, parsed, weightUnit) }
+                        val selectedUnit = weightUnit
+                        scope.launch { repository.updateSetWeight(set.id, parsed, selectedUnit) }
                     }
                 },
                 label = { Text(if (type == "ADDED_WEIGHT_REPS") "Additional weight ($weightUnit)" else "Weight ($weightUnit)") },

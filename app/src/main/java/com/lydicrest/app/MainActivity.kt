@@ -74,6 +74,8 @@ private fun LydicrestScreen(database: AppDatabase) {
         database.dao().observeWeeklyCategoryCounts(week.startEpochMs, week.endEpochMs)
     }.collectAsState(initial = emptyList())
     val counts = weeklyCounts.associate { it.categoryId to it.completedSets }
+    val weeklyTotal = categories.sumOf { counts[it.id] ?: 0 }
+    val weeklyMinimum = categories.sumOf { it.weeklyMinimum }
     val repository = remember(database) { WorkoutRepository(database) }
     val scope = rememberCoroutineScope()
     var selecting by remember { mutableStateOf(false) }
@@ -161,23 +163,22 @@ private fun LydicrestScreen(database: AppDatabase) {
                         Column(modifier = Modifier.padding(bottom = 12.dp)) {
                             Text("Lydicrest", style = MaterialTheme.typography.headlineLarge)
                             Text("Exercise library", color = MaterialTheme.colorScheme.primary)
-                            Button(onClick = { selecting = true }, modifier = Modifier.padding(top = 16.dp)) {
+                            Text("This week · $weeklyTotal / $weeklyMinimum sets",
+                                modifier = Modifier.padding(top = 16.dp))
+                            ProgressIndicator(weeklyTotal, weeklyMinimum)
+                            Button(onClick = { selecting = true }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
                                 Text("Start workout")
                             }
-                            Button(onClick = { showHistory = true }, modifier = Modifier.padding(top = 8.dp)) {
-                                Text("History")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(onClick = { showHistory = true }, modifier = Modifier.weight(1f)) { Text("History") }
+                                Button(onClick = { showProgress = true }, modifier = Modifier.weight(1f)) { Text("Progress") }
                             }
-                            Button(onClick = { showBodyweight = true }, modifier = Modifier.padding(top = 8.dp)) {
-                                Text("Bodyweight")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(onClick = { showBodyweight = true }, modifier = Modifier.weight(1f)) { Text("Bodyweight") }
+                                Button(onClick = { showLibraryManager = true }, modifier = Modifier.weight(1f)) { Text("Library") }
                             }
-                            Button(onClick = { showLibraryManager = true }, modifier = Modifier.padding(top = 8.dp)) {
-                                Text("Edit library")
-                            }
-                            Button(onClick = { showExport = true }, modifier = Modifier.padding(top = 8.dp)) {
-                                Text("Export data")
-                            }
-                            Button(onClick = { showProgress = true }, modifier = Modifier.padding(top = 8.dp)) {
-                                Text("Progress")
+                            Button(onClick = { showExport = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Export and backup")
                             }
                         }
                     }

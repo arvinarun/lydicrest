@@ -17,6 +17,8 @@ Updated: 2026-12-27
 - Added an Excel workbook export with Workouts, Sets, Bodyweight, and Targets sheets; completed workout editing; before/after weekly progress in the workout summary; and an adaptive app icon (pending CI and device testing).
 - Added exercise performance history, best logged sets per compatible measurement, simple personal records in workout summaries, and selectable month workout/set totals (pending CI and device testing).
 - Added kg/lb selection for weight and bodyweight entries, with conversion of an entered value when toggled (pending CI and device testing).
+- Added dated bodyweight entry and editing, plus deletion with confirmation (pending CI and device testing).
+- Added a compact home layout with an overall weekly set total and direct access to progress, history, library, bodyweight, and backup (pending CI and device testing).
 
 ## Repository handoff
 

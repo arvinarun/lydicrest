@@ -149,6 +149,8 @@ interface LydicrestDao {
     @Insert suspend fun insertWorkoutExercise(item: WorkoutExercise)
     @Insert suspend fun insertLoggedSet(item: LoggedSet)
     @Insert suspend fun insertBodyweightEntry(item: BodyweightEntry)
+    @Update suspend fun updateBodyweightEntry(item: BodyweightEntry)
+    @Delete suspend fun deleteBodyweightEntry(item: BodyweightEntry)
     @Insert suspend fun restoreWorkouts(items: List<Workout>)
     @Insert suspend fun restoreWorkoutGroups(items: List<WorkoutGroup>)
     @Insert suspend fun restoreWorkoutExercises(items: List<WorkoutExercise>)
