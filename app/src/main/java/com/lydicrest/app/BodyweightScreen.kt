@@ -1,5 +1,9 @@
 package com.lydicrest.app
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.animation.AnimatedVisibility
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -41,9 +44,10 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
         .collectAsState(initial = emptyList())
     val repository = remember(database) { BodyweightRepository(database.dao()) }
     val scope = rememberCoroutineScope()
-    var input by remember { mutableStateOf("") }
-    var unit by remember(defaultUnit) { mutableStateOf(defaultUnit) }
-    var dateText by remember { mutableStateOf(LocalDate.now().toString()) }
+    var feedback by remember { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf("") }
+    var unit by rememberSaveable(defaultUnit) { mutableStateOf(defaultUnit) }
+    var dateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val weight = input.toDoubleOrNull()
     val date = runCatching { LocalDate.parse(dateText) }.getOrNull()
         ?.takeIf { it.year >= 1971 && !it.isAfter(LocalDate.now()) }
@@ -55,10 +59,21 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Bodyweight", style = MaterialTheme.typography.headlineMedium)
-                TextButton(onClick = onBack) { Text("Back") }
+                Heading("Bodyweight", "Measurements", onBack)
+                entries.firstOrNull()?.let { latest ->
+                    Panel {
+                        Column(Modifier.padding(18.dp)) {
+                            Caption("Latest entry")
+                            Text("${latest.weightValue} ${latest.weightUnit}", style = MaterialTheme.typography.headlineLarge)
+                            Text(Instant.ofEpochMilli(latest.recordedAtEpochMs).atZone(ZoneId.systemDefault())
+                                .format(DateTimeFormatter.ofPattern("d MMM yyyy")), color = Mist)
+                        }
+                    }
+                }
+                Caption("New measurement")
                 OutlinedTextField(
                     value = input,
+                    isError = input.isNotBlank() && (weight == null || !weight.isFinite() || weight <= 0),
                     onValueChange = { input = it },
                     label = { Text("Bodyweight ($unit)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -75,6 +90,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                 }
                 OutlinedTextField(
                     value = dateText,
+                    isError = date == null,
                     onValueChange = { dateText = it },
                     label = { Text("Date (YYYY-MM-DD)") },
                     singleLine = true,
@@ -86,14 +102,20 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                         val selectedDate = date ?: return@Button
                         val selectedUnit = unit
                         val epochMs = selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        scope.launch { repository.record(value, selectedUnit, epochMs) }
-                        input = ""
+                        scope.launch {
+                            repository.record(value, selectedUnit, epochMs)
+                            input = ""
+                            feedback = "Saved $value $selectedUnit"
+                        }
                     },
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = weight != null && weight.isFinite() && weight > 0 && date != null,
                 ) { Text("Log bodyweight") }
             }
         }
-        if (entries.isEmpty()) item { Text("No bodyweight entries yet.") }
+        if (feedback.isNotEmpty()) item { Text(feedback, color = Sage) }
+        if (entries.isEmpty()) item { EmptyNote("No entries yet", "Log your first measurement above.") }
+        else item { Caption("Measurement history") }
         items(entries, key = { it.id }) { entry ->
             var editing by remember(entry.id) { mutableStateOf(false) }
             var editText by remember(entry.id) { mutableStateOf(entry.weightValue.toString()) }
@@ -105,7 +127,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
             val editWeight = editText.toDoubleOrNull()
             val editDate = runCatching { LocalDate.parse(editDateText) }.getOrNull()
                 ?.takeIf { it.year >= 1971 && !it.isAfter(LocalDate.now()) }
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Panel(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${entry.weightValue} ${entry.weightUnit}", style = MaterialTheme.typography.titleMedium)
                     Text(DateTimeFormatter.ofPattern("d MMM yyyy").format(
@@ -118,9 +140,11 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                         editUnit = entry.weightUnit
                         editDateText = Instant.ofEpochMilli(entry.recordedAtEpochMs).atZone(ZoneId.systemDefault()).toLocalDate().toString()
                     }) { Text(if (editing) "Cancel" else "Edit") }
-                    if (editing) {
+                    AnimatedVisibility(editing) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = editText,
+                            isError = editWeight == null || !editWeight.isFinite() || editWeight <= 0,
                             onValueChange = { editText = it },
                             label = { Text("Bodyweight ($editUnit)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -135,6 +159,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                         }) { Text("Unit: $editUnit · tap to change") }
                         OutlinedTextField(
                             value = editDateText,
+                            isError = editDate == null,
                             onValueChange = { editDateText = it },
                             label = { Text("Date (YYYY-MM-DD)") },
                             singleLine = true,
@@ -148,7 +173,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                                 val oldDate = Instant.ofEpochMilli(entry.recordedAtEpochMs).atZone(ZoneId.systemDefault()).toLocalDate()
                                 val epochMs = if (selectedDate == oldDate) entry.recordedAtEpochMs else
                                     selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                                scope.launch { repository.update(entry, value, selectedUnit, epochMs) }
+                                scope.launch { repository.update(entry, value, selectedUnit, epochMs); feedback = "Measurement updated" }
                                 editing = false
                             },
                             enabled = editWeight != null && editWeight.isFinite() && editWeight > 0 && editDate != null,
@@ -157,9 +182,10 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                         if (confirmDelete) {
                             Text("Delete this bodyweight entry?")
                             TextButton(onClick = {
-                                scope.launch { repository.delete(entry) }
+                                scope.launch { repository.delete(entry); feedback = "Entry removed" }
                             }) { Text("Confirm delete") }
                             TextButton(onClick = { confirmDelete = false }) { Text("Keep entry") }
+                        }
                         }
                     }
                 }

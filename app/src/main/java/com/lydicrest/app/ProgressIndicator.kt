@@ -1,5 +1,7 @@
 package com.lydicrest.app
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,8 +16,8 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun ProgressIndicator(completed: Int, minimum: Int, modifier: Modifier = Modifier) {
-    val ratio = if (minimum > 0) completed.toFloat() / minimum else 0f
-    val percentage = if (minimum > 0) (completed * 100) / minimum else 0
+    val ratio by animateFloatAsState(if (minimum > 0) completed.toFloat() / minimum else 0f, label = "Target")
+    val percentage = if (minimum > 0) (completed.toLong() * 100) / minimum else 0
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val fillColor = MaterialTheme.colorScheme.primary
     val extraColor = MaterialTheme.colorScheme.secondary

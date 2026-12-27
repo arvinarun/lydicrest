@@ -1,5 +1,9 @@
 package com.lydicrest.app
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,9 +26,10 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(database: AppDatabase, defaultWeightUnit: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val repository = remember(database) { SettingsRepository(database.dao()) }
     val scope = rememberCoroutineScope()
-    Column(modifier = modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
-        TextButton(onClick = onBack) { Text("Back") }
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Heading("Settings", "Preferences", onBack)
+        Panel {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Default weight unit", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FilterChip(selected = defaultWeightUnit == "kg", onClick = {
@@ -36,5 +41,9 @@ fun SettingsScreen(database: AppDatabase, defaultWeightUnit: String, onBack: () 
         }
         Text("New weight and bodyweight entries start in this unit. Existing entries keep their recorded unit.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Caption("Saved on this device")
+        Text("Your unit preference is also included in full backups.", color = Mist)
     }
 }

@@ -85,15 +85,16 @@ class WorkoutRepository(private val database: AppDatabase) {
 
     suspend fun removeExercise(item: WorkoutExercise) = dao.deleteWorkoutExercise(item)
 
-    suspend fun setExerciseCompleted(id: String, completed: Boolean) = database.withTransaction {
-        val exercise = dao.getWorkoutExercise(id) ?: return@withTransaction
+    suspend fun setExerciseCompleted(id: String, completed: Boolean): Boolean = database.withTransaction {
+        val exercise = dao.getWorkoutExercise(id) ?: return@withTransaction false
         if (completed) {
             val sets = dao.getSetsForExercise(id)
-            require(canCompleteExercise(sets))
+            if (!canCompleteExercise(sets)) return@withTransaction false
         }
         dao.updateWorkoutExercise(exercise.copy(
             completedAtEpochMs = if (completed) System.currentTimeMillis() else 0,
         ))
+        true
     }
 
     suspend fun addSet(workoutExerciseId: String, type: String) = database.withTransaction {

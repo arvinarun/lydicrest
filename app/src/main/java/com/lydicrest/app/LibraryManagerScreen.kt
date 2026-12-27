@@ -1,5 +1,10 @@
 package com.lydicrest.app
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,10 +59,18 @@ fun LibraryManagerScreen(
         .collectAsState(initial = emptyList())
     val repository = remember(database) { LibraryRepository(database) }
     val scope = rememberCoroutineScope()
-    var showArchived by remember { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var showArchived by rememberSaveable { mutableStateOf(false) }
     var categoryDraft by remember { mutableStateOf<CategoryDraft?>(null) }
     var exerciseDraft by remember { mutableStateOf<ExerciseDraft?>(null) }
 
+    val visible = categories.filter { target ->
+        (filter == null || filter == target.muscleGroupId) && (showArchived || !target.archived) &&
+            (target.name.contains(search.trim(), true) || exercises.any {
+                it.categoryId == target.id && (showArchived || !it.archived) && it.name.contains(search.trim(), true)
+            })
+    }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp),
@@ -66,29 +78,41 @@ fun LibraryManagerScreen(
     ) {
         item {
             Column {
-                Text("Exercise library", style = MaterialTheme.typography.headlineMedium)
-                TextButton(onClick = onBack) { Text("Back") }
+                Heading("Library", "Exercises & targets")
+                OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+                    singleLine = true, label = { Text("Find an exercise or target") },
+                    trailingIcon = { if (search.isNotEmpty()) TextButton({ search = "" }) { Text("Clear") } })
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(filter == null, { filter = null }, { Text("All") })
+                    groups.forEach { group ->
+                        FilterChip(filter == group.id, { filter = group.id }, { Text(group.name) })
+                    }
+                }
                 Row {
                     Checkbox(checked = showArchived, onCheckedChange = { showArchived = it })
                     Text("Show archived", modifier = Modifier.padding(top = 12.dp))
                 }
             }
         }
-        groups.forEach { group ->
+        if (visible.isEmpty() && search.isNotBlank()) item {
+            EmptyNote("No matches", "Try another name or clear the group filter.")
+        }
+        groups.filter { group -> (filter == null || filter == group.id) &&
+            (search.isBlank() || visible.any { it.muscleGroupId == group.id }) }.forEach { group ->
             item(key = "group_${group.id}") {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(group.name, style = MaterialTheme.typography.titleLarge)
+                    Text(group.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = { categoryDraft = CategoryDraft(null, group.id) }) { Text("Add target") }
                 }
             }
-            items(categories.filter { it.muscleGroupId == group.id && (showArchived || !it.archived) }, key = { it.id }) { category ->
-                Card(modifier = Modifier.fillMaxWidth()) {
+            items(visible.filter { it.muscleGroupId == group.id }, key = { it.id }) { category ->
+                Panel(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             "${category.name} · ${category.weeklyMinimum} sets${if (category.archived) " · archived" else ""}",
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        Row {
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
                             TextButton(onClick = { categoryDraft = CategoryDraft(category, group.id) }) { Text("Edit") }
                             TextButton(onClick = { scope.launch { repository.setCategoryArchived(category, !category.archived) } }) {
                                 Text(if (category.archived) "Restore" else "Archive")
@@ -98,8 +122,9 @@ fun LibraryManagerScreen(
                             }
                         }
                         exercises.filter { it.categoryId == category.id && (showArchived || !it.archived) }.forEach { exercise ->
+                            HorizontalDivider()
+                            Text(exercise.name + if (exercise.archived) " · archived" else "")
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(exercise.name, modifier = Modifier.weight(1f).padding(top = 10.dp))
                                 TextButton(onClick = { exerciseDraft = ExerciseDraft(exercise, category.id) }) { Text("Edit") }
                                 TextButton(onClick = { scope.launch { repository.setExerciseArchived(exercise, !exercise.archived) } }) {
                                     Text(if (exercise.archived) "Restore" else "Archive")
@@ -160,6 +185,7 @@ private fun CategoryEditorDialog(
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Category name") }, singleLine = true)
                 OutlinedTextField(
                     value = minimumText,
+                    isError = (minimumText.toIntOrNull() ?: -1) < 0,
                     onValueChange = { minimumText = it },
                     label = { Text("Weekly minimum sets") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

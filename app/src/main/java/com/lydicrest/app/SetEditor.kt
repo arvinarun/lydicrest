@@ -1,5 +1,9 @@
 package com.lydicrest.app
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.Box
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,29 +52,49 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
     var machineLabel by remember(set.id) { mutableStateOf(set.machineLabel ?: "Pin") }
     var machineValue by remember(set.id) { mutableStateOf(set.machineValue ?: "") }
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    var pending by remember(set.id) { mutableStateOf<String?>(null) }
+    fun switchFormat(code: String) {
+        type = code
+        weightText = ""
+        weightUnit = defaultUnit
+        repsText = ""
+        durationText = ""
+        machineLabel = "Pin"
+        machineValue = ""
+        scope.launch { repository.changeSetType(set.id, code) }
+    }
+    pending?.let { action ->
+        val remove = action == "remove"
+        AlertDialog(onDismissRequest = { pending = null },
+            title = { Text(if (remove) "Remove set $number?" else "Change set format?") },
+            text = { Text("This clears the values for set $number.") },
+            confirmButton = { TextButton({
+                pending = null
+                if (remove) scope.launch { repository.removeSet(set) } else switchFormat(action)
+            }) { Text(if (remove) "Remove" else "Change format", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton({ pending = null }) { Text("Cancel") } })
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Set $number", style = MaterialTheme.typography.titleSmall)
-            TextButton(onClick = { scope.launch { repository.removeSet(set) } }) { Text("Remove") }
+            Caption("Set $number" + if (set.completedAtEpochMs > 0) "  ·  Saved" else "  ·  Draft")
+            TextButton(onClick = { pending = "remove" }) { Text("Remove") }
         }
+        Box {
         TextButton(onClick = { expanded = true }) {
-            Text(measurementTypes.firstOrNull { it.first == type }?.second ?: "Choose measurement")
+            Text((measurementTypes.firstOrNull { it.first == type }?.second ?: "Choose measurement") + "  ▾")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             measurementTypes.forEach { (code, label) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = {
                     expanded = false
                     if (type != code) {
-                        type = code
-                        weightText = ""
-                        repsText = ""
-                        durationText = ""
-                        machineLabel = "Pin"
-                        machineValue = ""
-                        scope.launch { repository.changeSetType(set.id, code) }
+                        if (listOf(weightText, repsText, durationText, machineValue).any { it.isNotBlank() })
+                            pending = code
+                        else switchFormat(code)
                     }
                 })
             }
+        }
         }
 
         if (type == "WEIGHT_REPS" || type == "ADDED_WEIGHT_REPS" || type == "WEIGHT_TIME") {
@@ -85,9 +109,9 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
             OutlinedTextField(
                 value = weightText,
                 onValueChange = { text ->
-                    weightText = text
-                    val parsed = text.toDoubleOrNull()
+                    val parsed = text.replace(',', '.').toDoubleOrNull()
                     if (text.isBlank() || (parsed != null && parsed.isFinite() && parsed >= 0)) {
+                        weightText = text.replace(',', '.')
                         val selectedUnit = weightUnit
                         scope.launch { repository.updateSetWeight(set.id, parsed, selectedUnit) }
                     }
@@ -123,9 +147,10 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
         if (type == "WEIGHT_REPS" || type == "ADDED_WEIGHT_REPS" || type == "PIN_REPS" || type == "REPS_ONLY") {
             OutlinedTextField(
                 value = repsText,
+                isError = repsText.toIntOrNull() == 0,
                 onValueChange = { text ->
-                    repsText = text
-                    if (text.isBlank() || text.toIntOrNull() != null) {
+                    if (text.isEmpty() || (text.toIntOrNull() ?: -1) >= 0) {
+                        repsText = text
                         scope.launch { repository.updateSetReps(set.id, text.toIntOrNull()) }
                     }
                 },
@@ -138,9 +163,10 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
         if (type == "WEIGHT_TIME" || type == "PIN_TIME" || type == "TIME_ONLY") {
             OutlinedTextField(
                 value = durationText,
+                isError = durationText.toIntOrNull() == 0,
                 onValueChange = { text ->
-                    durationText = text
-                    if (text.isBlank() || text.toIntOrNull() != null) {
+                    if (text.isEmpty() || (text.toIntOrNull() ?: -1) >= 0) {
+                        durationText = text
                         scope.launch { repository.updateSetDuration(set.id, text.toIntOrNull()) }
                     }
                 },

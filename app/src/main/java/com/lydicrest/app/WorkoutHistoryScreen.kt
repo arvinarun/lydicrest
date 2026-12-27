@@ -1,5 +1,9 @@
 package com.lydicrest.app
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.HorizontalDivider
+
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -12,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -62,6 +65,7 @@ fun WorkoutHistoryScreen(
     val scope = rememberCoroutineScope()
     var deleteId by remember { mutableStateOf<String?>(null) }
     var confirmRemoveSamples by remember { mutableStateOf(false) }
+    var samplesOpen by rememberSaveable { mutableStateOf(false) }
     var sampleMessage by remember { mutableStateOf("") }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -70,15 +74,17 @@ fun WorkoutHistoryScreen(
     ) {
         item {
             Column {
-                Text(if (embeddedInWorkout) "Previous workouts" else "Workout history",
-                    style = MaterialTheme.typography.headlineMedium)
+                Heading(if (embeddedInWorkout) "Previous workouts" else "History", "${workouts.size} sessions")
                 if (embeddedInWorkout) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = false, onClick = onBack, label = { Text("Current") })
                     FilterChip(selected = true, onClick = {}, label = { Text("Previous") })
-                } else TextButton(onClick = onBack) { Text("Back") }
+                }
             }
         }
-        if (isDebugBuild) item {
+        if (isDebugBuild && !embeddedInWorkout) item {
+            TextButton({ samplesOpen = !samplesOpen }) { Text(if (samplesOpen) "Hide sample tools" else "Sample tools  +") }
+        }
+        if (isDebugBuild && samplesOpen) item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Button(onClick = {
                     scope.launch {
@@ -97,15 +103,15 @@ fun WorkoutHistoryScreen(
                 if (sampleMessage.isNotEmpty()) Text(sampleMessage, style = MaterialTheme.typography.bodySmall)
             }
         }
-        if (workouts.isEmpty()) item { Text("No finished workouts yet.") }
+        if (workouts.isEmpty()) item { EmptyNote("Your training log is empty", "Finish a workout to see its sets, duration and records.") }
         items(workouts, key = { it.id }) { workout ->
-            Card(modifier = Modifier.fillMaxWidth().clickable { onOpen(workout.id) }) {
+            Panel(modifier = Modifier.fillMaxWidth().clickable { onOpen(workout.id) }) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(dateLabel(workout.startedAtEpochMs), style = MaterialTheme.typography.titleMedium)
                     if (DemoHistoryRepository.isSample(workout.id)) Text("Sample workout",
                         color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                    Text("Duration ${formatDuration(workout.elapsedBeforeRunMs)}")
-                    TextButton(onClick = { deleteId = workout.id }) { Text("Delete workout") }
+                    Text("${formatDuration(workout.elapsedBeforeRunMs)}   ·   View summary  →", color = Mist)
+                    TextButton(onClick = { deleteId = workout.id }) { Text("Delete workout", color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
@@ -152,7 +158,7 @@ fun WorkoutDetailScreen(
     val performance by remember(database) { dao.observePerformance() }.collectAsState(initial = emptyList())
     val repository = remember(database) { WorkoutRepository(database) }
     val scope = rememberCoroutineScope()
-    var editing by remember(workoutId) { mutableStateOf(false) }
+    var editing by rememberSaveable(workoutId) { mutableStateOf(false) }
     var confirmDelete by remember(workoutId) { mutableStateOf(false) }
     BackHandler(enabled = editing) { editing = false }
     val week = workout?.let { trainingWeek(Instant.ofEpochMilli(it.startedAtEpochMs), ZoneId.systemDefault()) }
@@ -193,11 +199,11 @@ fun WorkoutDetailScreen(
     ) {
         item {
             Column {
-                Text("Workout summary", style = MaterialTheme.typography.headlineMedium)
-                TextButton(onClick = onBack) { Text("Back") }
-                TextButton(onClick = { editing = true }, enabled = workout != null) { Text("Edit workout") }
+                Heading("Workout summary", "Session details", onBack)
+                HorizontalDivider()
+                OutlinedButton(onClick = { editing = true }, enabled = workout != null) { Text("Edit workout") }
                 TextButton(onClick = { confirmDelete = true }, enabled = workout?.finishedAtEpochMs != null) {
-                    Text("Delete workout")
+                    Text("Delete workout", color = MaterialTheme.colorScheme.error)
                 }
                 workout?.let {
                     Text(dateLabel(it.startedAtEpochMs), style = MaterialTheme.typography.titleMedium)
@@ -225,16 +231,16 @@ fun WorkoutDetailScreen(
                             .map { set -> "${sameExercise.first().exerciseNameSnapshot}: ${set.description()}" }
                     }
                     if (records.isNotEmpty()) {
-                        Text("Personal records", style = MaterialTheme.typography.titleMedium)
+                        Caption("Personal records")
                         records.forEach { Text(it) }
                     }
                 }
             }
         }
         items(exercises, key = { it.id }) { exercise ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Panel(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(exercise.exerciseNameSnapshot, style = MaterialTheme.typography.titleMedium)
+                    Text(exercise.exerciseNameSnapshot, color = Sage, style = MaterialTheme.typography.titleMedium)
                     val exerciseSets = sets.filter { it.workoutExerciseId == exercise.id }
                     if (exerciseSets.isEmpty()) Text("No sets logged")
                     exerciseSets.forEachIndexed { index, set ->
@@ -261,7 +267,7 @@ private fun ConfirmDeleteWorkoutDialog(onDismiss: () -> Unit, onConfirm: () -> U
         onDismissRequest = onDismiss,
         title = { Text("Delete this workout?") },
         text = { Text("This permanently removes its exercises and sets. Weekly progress and records will update.") },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Delete workout") } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Delete workout", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Keep workout") } },
     )
 }

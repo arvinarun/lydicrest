@@ -1,5 +1,11 @@
 package com.lydicrest.app
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.font.FontFamily
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -62,27 +67,29 @@ fun GroupSelectionScreen(
     onStart: (List<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val selected = remember { mutableStateListOf<String>() }
+    var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Column(modifier = Modifier.padding(20.dp)) {
-                Text("Choose muscle groups", style = MaterialTheme.typography.headlineMedium)
+                Heading("Choose muscle groups", "New workout")
                 Text("Tap in the order you want to train them.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = onBack) { Text("Back") }
                     Button(onClick = { onStart(selected.toList()) }, enabled = selected.isNotEmpty()) {
-                        Text("Start workout")
+                        Text(if (selected.isEmpty()) "Start workout" else "Start · ${selected.size} selected")
                     }
                 }
             }
         }
         items(groups, key = { it.id }) { group ->
             val position = selected.indexOf(group.id)
-            val toggle = { if (position >= 0) selected.remove(group.id) else selected.add(group.id) }
-            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clickable { toggle() }) {
+            val toggle = {
+                selected = ArrayList(if (group.id in selected) selected - group.id else selected + group.id)
+            }
+            Panel(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clickable { toggle() }) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -97,7 +104,7 @@ fun GroupSelectionScreen(
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (position >= 0) Text("${position + 1}")
+                        if (position >= 0) Text("#${position + 1}", color = Latte)
                         Checkbox(checked = position >= 0, onCheckedChange = { toggle() })
                     }
                 }
@@ -134,9 +141,9 @@ fun ActiveWorkoutScreen(
     var now by remember(workout.id) { mutableLongStateOf(System.currentTimeMillis()) }
     var addForGroup by remember { mutableStateOf<String?>(null) }
     var confirmFinish by remember { mutableStateOf(false) }
-    var selectedExerciseId by remember(workout.id) { mutableStateOf<String?>(null) }
-    var showPrevious by remember(workout.id) { mutableStateOf(false) }
-    var previousWorkoutId by remember(workout.id) { mutableStateOf<String?>(null) }
+    var selectedExerciseId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
+    var showPrevious by rememberSaveable(workout.id) { mutableStateOf(false) }
+    var previousWorkoutId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     BackHandler(enabled = selectedExerciseId != null) { selectedExerciseId = null }
     BackHandler(enabled = showPrevious && previousWorkoutId == null) { showPrevious = false }
     BackHandler(enabled = previousWorkoutId != null) { previousWorkoutId = null }
@@ -154,6 +161,7 @@ fun ActiveWorkoutScreen(
         groups.firstOrNull { it.id == selected.muscleGroupId }
     }
 
+    val currentList = rememberLazyListState()
     val focusedExercise = workoutExercises.firstOrNull { it.id == selectedExerciseId }
     if (previousWorkoutId != null) {
         WorkoutDetailScreen(
@@ -187,17 +195,24 @@ fun ActiveWorkoutScreen(
             modifier = modifier,
         )
     } else LazyColumn(
+        state = currentList,
+        contentPadding = PaddingValues(vertical = 16.dp),
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Text(if (editingCompleted) "Edit workout" else "Active workout", style = MaterialTheme.typography.headlineMedium)
+            Panel(Modifier.padding(horizontal = 20.dp)) {
+              Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Caption(when {
+                    editingCompleted -> "Edit workout"
+                    workout.timerRunning -> "Active workout"
+                    else -> "Workout paused"
+                })
                 if (!editingCompleted) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = true, onClick = {}, label = { Text("Current") })
                     FilterChip(selected = false, onClick = { showPrevious = true }, label = { Text("Previous") })
                 }
-                Text(formatDuration(workout.elapsedAt(now)), style = MaterialTheme.typography.headlineLarge)
+                Text(formatDuration(workout.elapsedAt(now)), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.headlineLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (editingCompleted) {
                         TextButton(onClick = { onFinished(workout.id) }) { Text("Done") }
@@ -208,10 +223,12 @@ fun ActiveWorkoutScreen(
                                 else repository.resumeTimer(workout.id)
                             }
                         }) { Text(if (workout.timerRunning) "Pause" else "Resume") }
-                        TextButton(onClick = { confirmFinish = true }) { Text("Finish") }
+                        Button(onClick = { confirmFinish = true }) { Text("Finish") }
                     }
                 }
-                Text("${loggedSets.count { it.hasRequiredValues() }} completed sets")
+                HorizontalDivider()
+                Text("${loggedSets.count { it.hasRequiredValues() }} sets   ·   ${workoutExercises.count { it.completedAtEpochMs > 0 }} of ${workoutExercises.size} exercises done", color = Mist)
+              }
             }
         }
         orderedGroups.forEach { group ->
@@ -229,7 +246,7 @@ fun ActiveWorkoutScreen(
                             groupCategories.sumOf { it.weeklyMinimum },
                         )
                     }
-                    TextButton(onClick = { addForGroup = group.id }) { Text("Add exercise") }
+                    TextButton(onClick = { addForGroup = group.id }) { Text("+ Exercise") }
                 }
             }
             items(workoutExercises.filter { it.muscleGroupIdSnapshot == group.id }, key = { it.id }) { item ->
@@ -246,7 +263,7 @@ fun ActiveWorkoutScreen(
         val groupId = addForGroup!!
         AlertDialog(
             onDismissRequest = { addForGroup = null },
-            title = { Text("Add exercise") },
+            title = { Text(groups.firstOrNull { it.id == groupId }?.name ?: "Add exercise") },
             text = {
                 LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                     categories.filter { it.muscleGroupId == groupId }.forEach { category ->
@@ -286,10 +303,7 @@ fun ActiveWorkoutScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmFinish = false
-                    scope.launch {
-                        repository.finishWorkout(workout.id)
-                        onFinished(workout.id)
-                    }
+                    onFinished(workout.id)
                 }) { Text("Finish") }
             },
             dismissButton = { TextButton(onClick = { confirmFinish = false }) { Text("Keep training") } },
@@ -303,7 +317,7 @@ private fun WorkoutExerciseRow(
     sets: List<LoggedSet>,
     onOpen: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clickable(onClick = onOpen)) {
+    Panel(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clickable(onClick = onOpen)) {
         Row(modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -311,7 +325,7 @@ private fun WorkoutExerciseRow(
                 Text("${sets.count { it.completedAtEpochMs > 0 && it.hasRequiredValues() }} sets · ${item.categoryNameSnapshot}",
                     style = MaterialTheme.typography.bodySmall)
             }
-            Text(if (item.completedAtEpochMs > 0) "Done" else "Open",
+            Text(if (item.completedAtEpochMs > 0) "✓ Done" else "Open  →",
                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
     }
@@ -331,6 +345,8 @@ private fun ExerciseEntryScreen(
 ) {
     val scope = rememberCoroutineScope()
     var confirmRemove by remember(item.id) { mutableStateOf(false) }
+    var showStats by rememberSaveable(item.id) { mutableStateOf(false) }
+    var editingSet by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
     val priorPerformance by remember(item.exerciseIdSnapshot, workoutStartEpochMs) {
         database.dao().observePriorExercisePerformance(item.exerciseIdSnapshot, workoutStartEpochMs)
     }.collectAsState(initial = emptyList())
@@ -338,11 +354,11 @@ private fun ExerciseEntryScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onBack) { Text("← Exercises") }
-                Text("WORKOUT · ${formatDuration(workoutElapsedMs)}", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium)
-                Text(item.categoryNameSnapshot, color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("← Exercises") }
+                    Text(formatDuration(workoutElapsedMs), color = Sage, fontFamily = FontFamily.Monospace)
+                }
+                Caption(item.categoryNameSnapshot)
                 Text(item.exerciseNameSnapshot, style = MaterialTheme.typography.headlineMedium)
                 Text("${sets.count { it.completedAtEpochMs > 0 && it.hasRequiredValues() }} completed sets")
             }
@@ -352,9 +368,15 @@ private fun ExerciseEntryScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         if (priorPerformance.isNotEmpty()) item {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Panel(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Previous performance", style = MaterialTheme.typography.titleMedium)
+                    Caption("Last session")
+                    val last = priorPerformance.first().workoutId
+                    Text(priorPerformance.takeWhile { it.workoutId == last }.joinToString("  /  ") { it.set.description() })
+                    TextButton({ showStats = !showStats }) {
+                        Text(if (showStats) "Hide comparison" else "Compare sessions  +")
+                    }
+                    if (showStats) {
                     val best = bestSets(priorPerformance.map { it.set }).take(3)
                     if (best.isNotEmpty()) Text("Best · ${best.joinToString("  /  ") { it.description() }}",
                         style = MaterialTheme.typography.bodySmall)
@@ -364,22 +386,34 @@ private fun ExerciseEntryScreen(
                         Text("$date · ${session.joinToString("  /  ") { it.set.description() }}",
                             style = MaterialTheme.typography.bodySmall)
                     }
+                    }
                 }
             }
         }
         itemsIndexed(sets, key = { _, set -> set.id }) { index, set ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) { SetEditor(index + 1, set, repository) }
+            Panel(modifier = Modifier.fillMaxWidth()) {
+                if (set.completedAtEpochMs > 0 && index != sets.lastIndex && editingSet != set.id) {
+                    Row(Modifier.fillMaxWidth().clickable { editingSet = set.id }.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("✓  ${index + 1}", color = Sage)
+                        Text(set.description(), Modifier.weight(1f).padding(horizontal = 14.dp))
+                        Text("Edit", color = Latte)
+                    }
+                } else Column(Modifier.padding(16.dp)) {
+                    SetEditor(index + 1, set, repository)
+                    if (editingSet == set.id && index != sets.lastIndex && set.completedAtEpochMs > 0) {
+                        TextButton({ editingSet = null }) { Text("Done editing") }
+                    }
+                }
             }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { scope.launch { repository.addSet(item.id, defaultMeasurement) } },
-                    modifier = Modifier.fillMaxWidth()) { Text("Add set") }
+                OutlinedButton(onClick = { editingSet = null; scope.launch { repository.addSet(item.id, defaultMeasurement) } },
+                    modifier = Modifier.fillMaxWidth()) { Text(if (sets.isEmpty()) "+  Add first set" else "+  Add set") }
                 Button(onClick = {
                     scope.launch {
-                        repository.setExerciseCompleted(item.id, true)
-                        onBack()
+                        if (repository.setExerciseCompleted(item.id, true)) onBack()
                     }
                 }, enabled = canCompleteExercise(sets),
                     modifier = Modifier.fillMaxWidth()) { Text("Complete exercise") }
@@ -387,7 +421,7 @@ private fun ExerciseEntryScreen(
                 TextButton(onClick = {
                     if (sets.isEmpty()) scope.launch { repository.removeExercise(item); onBack() }
                     else confirmRemove = true
-                }) { Text("Remove exercise") }
+                }) { Text("Remove exercise", color = MaterialTheme.colorScheme.error) }
             }
         }
     }

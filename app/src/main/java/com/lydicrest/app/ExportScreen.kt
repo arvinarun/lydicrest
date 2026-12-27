@@ -1,5 +1,10 @@
 package com.lydicrest.app
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LinearProgressIndicator
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -104,14 +109,31 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
 
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Data & backup", style = MaterialTheme.typography.headlineMedium)
-        TextButton(onClick = onBack) { Text("Back") }
-        Button(onClick = { workoutsLauncher.launch("lydicrest-workouts.csv") }) { Text("Export workouts CSV") }
-        Button(onClick = { bodyweightLauncher.launch("lydicrest-bodyweight.csv") }) { Text("Export bodyweight CSV") }
-        Button(onClick = { xlsxLauncher.launch("lydicrest-history.xlsx") }) { Text("Export Excel workbook") }
-        Button(onClick = { backupLauncher.launch("lydicrest-full-backup.json") }) { Text("Create full backup") }
-        Button(onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain")) }) { Text("Restore backup") }
-        if (message.isNotEmpty()) Text(message)
+        Heading("Data & backup", "Storage", onBack)
+        val busy = message.endsWith("…")
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (message.isNotBlank()) Text(message, color = if (message.contains("failed") ||
+            message.startsWith("Invalid")) MaterialTheme.colorScheme.error else Sage)
+        Panel {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Caption("Full backup")
+                Text("Save workouts, bodyweight, settings and your library in one JSON file.")
+                Button({ backupLauncher.launch("lydicrest-full-backup.json") }, Modifier.fillMaxWidth(),
+                    enabled = !busy) { Text("Create full backup") }
+                OutlinedButton({ restoreLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    Modifier.fillMaxWidth(), enabled = !busy) { Text("Restore backup") }
+            }
+        }
+        Panel {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Caption("Spreadsheets")
+                Text("For analysis only. Use a full backup to restore the app.", color = Mist)
+                OutlinedButton({ xlsxLauncher.launch("lydicrest-history.xlsx") }, Modifier.fillMaxWidth(),
+                    enabled = !busy) { Text("Excel workbook") }
+                TextButton({ workoutsLauncher.launch("lydicrest-workouts.csv") }, enabled = !busy) { Text("Workouts · CSV") }
+                TextButton({ bodyweightLauncher.launch("lydicrest-bodyweight.csv") }, enabled = !busy) { Text("Bodyweight · CSV") }
+            }
+        }
     }
 
     restoreUri?.let { selectedUri ->
@@ -120,7 +142,7 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
             onDismissRequest = { restoreUri = null; restoreSummary = null },
             title = { Text("Replace all local data?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Selected backup: ${summary.workouts} workouts, ${summary.completedSets} completed sets, ${summary.bodyweightEntries} bodyweight entries, and ${summary.exercises} exercises.")
                     if (summary.hasActiveWorkout) Text("The backup includes a paused active workout.")
                     Text("Restoring replaces all current workouts, exercise library entries, and bodyweight history. Create a backup of current data first if you need it.")

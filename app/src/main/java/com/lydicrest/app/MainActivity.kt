@@ -1,51 +1,32 @@
 package com.lydicrest.app
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
-import com.lydicrest.app.data.AppDatabase
-import com.lydicrest.app.data.Exercise
-import com.lydicrest.app.data.MuscleGroup
-import com.lydicrest.app.data.TargetCategory
-import com.lydicrest.app.data.WorkoutRepository
-import com.lydicrest.app.data.trainingWeek
-import com.lydicrest.app.data.nextLocalMidnightEpochMs
+import androidx.compose.foundation.lazy.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.lydicrest.app.data.*
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -57,40 +38,29 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val LydicrestColors = darkColorScheme(
-    primary = Color(0xFFE8BC82),
-    onPrimary = Color(0xFF211A12),
-    secondary = Color(0xFFAEC5C0),
-    background = Color(0xFF141719),
-    surface = Color(0xFF202528),
-    surfaceVariant = Color(0xFF2C3335),
-    surfaceContainer = Color(0xFF202528),
-    surfaceContainerHigh = Color(0xFF2B3134),
-    outline = Color(0xFF566063),
-    onSurface = Color(0xFFF2EEE7),
-    onSurfaceVariant = Color(0xFFC0C8C6),
-)
-
-private val baseType = Typography()
-private val LydicrestType = Typography(
-    headlineLarge = baseType.headlineLarge.copy(fontFamily = FontFamily.SansSerif),
-    headlineMedium = baseType.headlineMedium.copy(fontFamily = FontFamily.SansSerif),
-    titleLarge = baseType.titleLarge.copy(fontFamily = FontFamily.SansSerif),
-    titleMedium = baseType.titleMedium.copy(fontFamily = FontFamily.SansSerif),
-    titleSmall = baseType.titleSmall.copy(fontFamily = FontFamily.SansSerif),
-    bodyLarge = baseType.bodyLarge.copy(fontFamily = FontFamily.SansSerif),
-    bodyMedium = baseType.bodyMedium.copy(fontFamily = FontFamily.SansSerif),
-    bodySmall = baseType.bodySmall.copy(fontFamily = FontFamily.SansSerif),
-    labelLarge = baseType.labelLarge.copy(fontFamily = FontFamily.SansSerif),
-    labelMedium = baseType.labelMedium.copy(fontFamily = FontFamily.SansSerif),
-    labelSmall = baseType.labelSmall.copy(fontFamily = FontFamily.SansSerif),
-)
-
 internal val LocalDefaultWeightUnit = compositionLocalOf { "kg" }
 
 @Composable
-private fun LydicrestScreen(database: AppDatabase) {
-    LaunchedEffect(database) { database.seedIfEmpty() }
+internal fun LydicrestScreen(database: AppDatabase) {
+    var ready by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(database, failed) {
+        if (!failed) try {
+            database.seedIfEmpty()
+            ready = true
+        } catch (error: android.database.SQLException) { failed = true }
+    }
+    if (!ready) {
+        MaterialTheme(colorScheme = palette) {
+            Surface(Modifier.fillMaxSize()) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (failed) Button(onClick = { failed = false }) { Text("Couldn’t open training data · Retry") }
+                    else CircularProgressIndicator()
+                }
+            }
+        }
+        return
+    }
     val groups by remember(database) { database.dao().observeMuscleGroups() }.collectAsState(initial = emptyList())
     val categories by remember(database) { database.dao().observeCategories() }.collectAsState(initial = emptyList())
     val exercises by remember(database) { database.dao().observeExercises() }.collectAsState(initial = emptyList())
@@ -113,164 +83,132 @@ private fun LydicrestScreen(database: AppDatabase) {
     val weeklyMinimum = categories.sumOf { it.weeklyMinimum }
     val repository = remember(database) { WorkoutRepository(database) }
     val scope = rememberCoroutineScope()
-    var selecting by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
-    var showBodyweight by remember { mutableStateOf(false) }
-    var showLibraryManager by remember { mutableStateOf(false) }
-    var showExport by remember { mutableStateOf(false) }
-    var showProgress by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
-    var selectedWorkoutId by remember { mutableStateOf<String?>(null) }
-
-    BackHandler(enabled = activeWorkout == null &&
-        (selectedWorkoutId != null || showHistory || showBodyweight || showLibraryManager || showExport || showProgress || showSettings || selecting)) {
-        when {
-            selectedWorkoutId != null -> selectedWorkoutId = null
-            showHistory -> showHistory = false
-            showBodyweight -> showBodyweight = false
-            showLibraryManager -> showLibraryManager = false
-            showExport -> showExport = false
-            showProgress -> showProgress = false
-            showSettings -> showSettings = false
-            selecting -> selecting = false
-        }
+    var page by rememberSaveable { mutableStateOf(Page.Home) }
+    var detailId by rememberSaveable { mutableStateOf("") }
+    val state = rememberSaveableStateHolder()
+    val home = { page = Page.Home }
+    BackHandler(activeWorkout == null && page != Page.Home) {
+        page = if (page == Page.Detail) Page.History else Page.Home
     }
-
-    MaterialTheme(colorScheme = LydicrestColors, typography = LydicrestType) {
-        Scaffold { padding ->
-            CompositionLocalProvider(LocalDefaultWeightUnit provides (defaultWeightUnit ?: "kg")) {
-            when {
-                activeWorkout != null -> ActiveWorkoutScreen(
-                    workout = activeWorkout!!,
-                    database = database,
-                    repository = repository,
-                    groups = groups,
-                    categories = categories,
-                    exercises = exercises,
-                    weeklyCounts = counts,
-                    onFinished = { id ->
-                        selectedWorkoutId = id
-                        showHistory = true
-                    },
-                    modifier = Modifier.padding(padding),
-                )
-                selectedWorkoutId != null -> WorkoutDetailScreen(
-                    workoutId = selectedWorkoutId!!,
-                    database = database,
-                    groups = groups,
-                    categories = categories,
-                    catalogExercises = exercises,
-                    onBack = { selectedWorkoutId = null },
-                    modifier = Modifier.padding(padding),
-                )
-                showHistory -> WorkoutHistoryScreen(
-                    database = database,
-                    onBack = { showHistory = false },
-                    onOpen = { selectedWorkoutId = it },
-                    modifier = Modifier.padding(padding),
-                )
-                showBodyweight -> BodyweightScreen(
-                    database = database,
-                    onBack = { showBodyweight = false },
-                    modifier = Modifier.padding(padding),
-                )
-                showLibraryManager -> LibraryManagerScreen(
-                    database = database,
-                    groups = groups,
-                    onBack = { showLibraryManager = false },
-                    modifier = Modifier.padding(padding),
-                )
-                showExport -> ExportScreen(
-                    database = database,
-                    onBack = { showExport = false },
-                    modifier = Modifier.padding(padding),
-                )
-                showProgress -> ProgressScreen(
-                    database = database,
-                    groups = groups,
-                    nowEpochMs = clockNow,
-                    onBack = { showProgress = false },
-                    modifier = Modifier.padding(padding),
-                )
-                showSettings -> SettingsScreen(
-                    database = database,
-                    defaultWeightUnit = defaultWeightUnit ?: "kg",
-                    onBack = { showSettings = false },
-                    modifier = Modifier.padding(padding),
-                )
-                selecting -> GroupSelectionScreen(
-                    groups = groups,
-                    categories = categories,
-                    weeklyCounts = counts,
-                    onBack = { selecting = false },
-                    onStart = { ids ->
-                        scope.launch {
-                            repository.startWorkout(ids)
-                            selecting = false
+    MaterialTheme(colorScheme = palette, typography = typeScale, shapes = forms) {
+        CompositionLocalProvider(LocalDefaultWeightUnit provides (defaultWeightUnit ?: "kg")) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                listOf(Color(0xFF283329), Ink, Color(0xFF191510))))) {
+                Box(Modifier.align(Alignment.TopEnd).size(244.dp).blur(26.dp)
+                    .background(Brush.radialGradient(listOf(Color(0x1BE8BA89), Color.Transparent))))
+                Scaffold(containerColor = Color.Transparent, bottomBar = {
+                    if (activeWorkout == null && page in Page.tabs) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Dock(page) { page = it }
                         }
-                    },
-                    modifier = Modifier.padding(padding),
-                )
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text("Lydicrest", style = MaterialTheme.typography.headlineLarge)
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text("YOUR WEEK", color = MaterialTheme.colorScheme.primary,
-                                        style = MaterialTheme.typography.labelLarge)
-                                    Text("$weeklyTotal of $weeklyMinimum sets", style = MaterialTheme.typography.headlineMedium)
-                                    ProgressIndicator(weeklyTotal, weeklyMinimum)
-                                    Button(onClick = { selecting = true }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Start workout")
+                    }
+                }) { padding ->
+                    Box(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter) {
+                        val frame = Modifier.widthIn(max = 720.dp).fillMaxSize()
+                        val session = activeWorkout
+                        if (session != null) {
+                            ActiveWorkoutScreen(session, database, repository, groups, categories, exercises, counts,
+                                onFinished = { id ->
+                                    // Room can remove the session composable before the transaction returns.
+                                    scope.launch {
+                                        repository.finishWorkout(id)
+                                        detailId = id
+                                        page = Page.Detail
                                     }
+                                }, modifier = frame)
+                        } else Crossfade(page, modifier = frame, animationSpec = tween(160), label = "Page") { screen ->
+                            val content: @Composable () -> Unit = {
+                                when (screen) {
+                                    Page.Home -> Dashboard(groups, categories, exercises, counts, weeklyTotal,
+                                        weeklyMinimum, clockNow) { page = it }
+                                    Page.Select -> GroupSelectionScreen(groups, categories, counts, home, { ids ->
+                                        scope.launch { repository.startWorkout(ids); page = Page.Home }
+                                    })
+                                    Page.History -> WorkoutHistoryScreen(database, home, {
+                                        detailId = it
+                                        page = Page.Detail
+                                    })
+                                    Page.Detail -> WorkoutDetailScreen(detailId, database, groups, categories,
+                                        exercises, { page = Page.History })
+                                    Page.Progress -> ProgressScreen(database, groups, clockNow, home)
+                                    Page.Library -> LibraryManagerScreen(database, groups, home)
+                                    Page.Backup -> ExportScreen(database, home)
+                                    Page.Weight -> BodyweightScreen(database, home)
+                                    Page.Settings -> SettingsScreen(database, defaultWeightUnit ?: "kg", home)
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(onClick = { showHistory = true }, modifier = Modifier.weight(1f)) { Text("History") }
-                                OutlinedButton(onClick = { showProgress = true }, modifier = Modifier.weight(1f)) { Text("Progress") }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(onClick = { showBodyweight = true }, modifier = Modifier.weight(1f)) { Text("Bodyweight") }
-                                OutlinedButton(onClick = { showLibraryManager = true }, modifier = Modifier.weight(1f)) { Text("Library") }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                TextButton(onClick = { showExport = true }) { Text("Export and backup") }
-                                TextButton(onClick = { showSettings = true }) { Text("Settings") }
-                            }
-                            Text("Muscle groups", style = MaterialTheme.typography.titleLarge)
+                            // Keep tab positions, but start each new workout or detail visit fresh.
+                            if (screen in Page.tabs) state.SaveableStateProvider(screen.name, content)
+                            else content()
                         }
                     }
-                    items(groups, key = { it.id }) { group ->
-                        GroupCard(
-                            group = group,
-                            categories = categories.filter { it.muscleGroupId == group.id },
-                            exercises = exercises,
-                            weeklyCounts = counts,
-                        )
-                    }
                 }
-            }
             }
         }
     }
 }
 
 @Composable
+private fun Dashboard(
+    groups: List<MuscleGroup>, categories: List<TargetCategory>, exercises: List<Exercise>,
+    counts: Map<String, Int>, total: Int, goal: Int, now: Long, go: (Page) -> Unit,
+) {
+    val date = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+    LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Caption(date.format(DateTimeFormatter.ofPattern("EEE · d MMM")))
+                    Text("Lydicrest", style = MaterialTheme.typography.headlineLarge)
+                }
+                TextButton(onClick = { go(Page.Settings) }) { Text("Settings") }
+            }
+        }
+        item {
+            Panel {
+                Column(Modifier.background(Brush.linearGradient(listOf(Color(0x403F6041), Color(0x304C3222))))
+                    .padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Caption("This week")
+                            Text("$total", fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Medium)
+                            Text("of $goal sets", color = Mist)
+                        }
+                        WeekDial(total, goal)
+                    }
+                    Button(onClick = { go(Page.Select) }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+                        Text("Start workout   →")
+                    }
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(Page.Weight, Page.Backup).forEach { target ->
+                    OutlinedButton({ go(target) }, Modifier.weight(1f).heightIn(min = 50.dp),
+                        contentPadding = PaddingValues(8.dp)) { Text(target.title) }
+                }
+            }
+        }
+        item { Caption("Weekly targets") }
+        items(groups, key = { it.id }) { group ->
+            GroupCard(group, categories.filter { it.muscleGroupId == group.id }, exercises, counts)
+        }
+    }
+}
+
+@Composable
 private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exercises: List<Exercise>, weeklyCounts: Map<String, Int>) {
-    var expanded by remember(group.id) { mutableStateOf(false) }
-    Card(modifier = Modifier.fillMaxWidth()) {
+    var expanded by rememberSaveable(group.id) { mutableStateOf(false) }
+    Panel(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(group.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide exercises" else "Show exercises") }
+                Text(group.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Less  −" else "Details  +") }
             }
             ProgressIndicator(categories.sumOf { weeklyCounts[it.id] ?: 0 }, categories.sumOf { it.weeklyMinimum })
-            if (expanded) categories.forEach { category ->
+            AnimatedVisibility(expanded) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { categories.forEach { category ->
                 Column {
                     val qualifier = when {
                         category.isSkill -> " · skill"
@@ -286,6 +224,7 @@ private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exer
                     )
                 }
             }
+            } }
         }
     }
 }
