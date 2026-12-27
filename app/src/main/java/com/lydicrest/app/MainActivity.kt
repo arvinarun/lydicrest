@@ -95,7 +95,7 @@ internal fun LydicrestScreen(database: AppDatabase) {
         CompositionLocalProvider(LocalTabData provides tabs, LocalDefaultWeightUnit provides (defaultWeightUnit ?: "kg")) {
             Box(Modifier.fillMaxSize().background(Ink)) {
                 Atmosphere(page, activeWorkout != null, homeList)
-                Scaffold(containerColor = Color.Transparent, bottomBar = {
+                Scaffold(containerColor = Color.Transparent, contentColor = Oat, bottomBar = {
                     if (activeWorkout == null && page in Page.tabs) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Dock(page) { page = it }
@@ -154,13 +154,20 @@ private fun Dashboard(
     groups: List<MuscleGroup>, categories: List<TargetCategory>, exercises: List<Exercise>,
     counts: Map<String, Int>, total: Int, goal: Int, now: Long, list: LazyListState, go: (Page) -> Unit,
 ) {
-    val date = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+    val date = remember(now) { Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()) }
+    val targets = remember(categories) { categories.groupBy { it.muscleGroupId } }
+    val exerciseNames = remember(exercises) {
+        exercises.groupBy { it.categoryId }.mapValues { (_, items) -> items.joinToString(" / ") { it.name } }
+    }
     LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Crest(Modifier.size(30.dp))
+                Box(Modifier.size(42.dp).background(Ink.copy(alpha = .88f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center) {
+                    Crest(Modifier.size(30.dp))
+                }
                 Spacer(Modifier.weight(1f))
-                FluidTextButton({ go(Page.Settings) }, Modifier.glass(RoundedCornerShape(24.dp))) {
+                FluidTextButton({ go(Page.Settings) }, Modifier.background(Color(0xFF29282A), RoundedCornerShape(24.dp))) {
                     Text("Settings", color = Cream)
                 }
             }
@@ -190,13 +197,13 @@ private fun Dashboard(
         }
         item { Caption("Weekly targets") }
         items(groups, key = { it.id }) { group ->
-            GroupCard(group, categories.filter { it.muscleGroupId == group.id }, exercises, counts)
+            GroupCard(group, targets[group.id].orEmpty(), exerciseNames, counts)
         }
     }
 }
 
 @Composable
-private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exercises: List<Exercise>, weeklyCounts: Map<String, Int>) {
+private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exerciseNames: Map<String, String>, weeklyCounts: Map<String, Int>) {
     var expanded by rememberSaveable(group.id) { mutableStateOf(false) }
     val done = categories.sumOf { weeklyCounts[it.id] ?: 0 }
     val goal = categories.sumOf { it.weeklyMinimum }
@@ -215,8 +222,8 @@ private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exer
                 Text("+", Modifier.padding(start = 16.dp).graphicsLayer { rotationZ = turn.value },
                     color = Amber, fontSize = 21.sp)
             }
-            AnimatedVisibility(expanded, enter = fadeIn(tween(125)) + expandVertically(tween(205, easing = glide)),
-                exit = fadeOut(tween(85)) + shrinkVertically(tween(150, easing = glide))) {
+            AnimatedVisibility(expanded, enter = fadeIn(tween(95)) + expandVertically(tween(170, easing = glide)),
+                exit = fadeOut(tween(70)) + shrinkVertically(tween(135, easing = glide))) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     categories.forEach { category ->
                         Column {
@@ -228,7 +235,7 @@ private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exer
                             Text("${category.name} · ${category.weeklyMinimum}$qualifier", style = MaterialTheme.typography.titleSmall)
                             ProgressIndicator(weeklyCounts[category.id] ?: 0, category.weeklyMinimum)
                             Text(
-                                exercises.filter { it.categoryId == category.id }.joinToString(" / ") { it.name },
+                                exerciseNames[category.id].orEmpty(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
                             )

@@ -24,6 +24,8 @@ internal val Amber = Color(0xFFE4B88C)
 internal val Latte = Color(0xFFE8CDB1)
 internal val Mist = Color(0xFFC9BEB6)
 internal val Ink = Color(0xFF131416)
+internal val Oat = Color(0xFFE1D2C2)
+internal val Mocha = Color(0xFF68594F)
 internal val Cream = Color(0xFFFFF5E9)
 internal val palette = darkColorScheme(
     primary = Amber, onPrimary = Color(0xFF271608), primaryContainer = Color(0xFF58351F),
@@ -31,9 +33,9 @@ internal val palette = darkColorScheme(
     secondaryContainer = Color(0xFF4D3A30), onSecondaryContainer = Cream,
     tertiary = Color(0xFFE49E73), onTertiary = Ink,
     tertiaryContainer = Color(0xFF482C23), onTertiaryContainer = Cream,
-    background = Ink, onBackground = Cream,
+    background = Ink, onBackground = Oat,
     surface = Color(0xFF1B1C1F), surfaceVariant = Color(0xFF39393B),
-    onSurface = Cream, onSurfaceVariant = Mist,
+    onSurface = Oat, onSurfaceVariant = Mist,
     surfaceContainerLowest = Ink, surfaceContainerLow = Color(0xFF211F20),
     surfaceContainer = Color(0xFF262629), surfaceContainerHigh = Color(0xFF302B2A),
     surfaceContainerHighest = Color(0xFF393332), surfaceTint = Amber,

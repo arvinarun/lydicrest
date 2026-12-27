@@ -1,6 +1,5 @@
 package com.lydicrest.app
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
@@ -22,15 +21,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-private val rim = Brush.linearGradient(listOf(
-    Color(0x49FFE1BE), Color(0x18FFFFFF), Color(0x0AFFFFFF), Color(0x40FDC499)
-))
-private val reflection = Brush.verticalGradient(listOf(Color(0x16FFFFFF), Color.Transparent))
-private val smoked = Brush.linearGradient(listOf(Color(0xDC333337), Color(0xE41F1E20), Color(0xDC292729)))
-private val lens = Brush.linearGradient(listOf(Color(0x88755C48), Color(0x553B2B22), Color(0x78694630)))
-
-internal fun Modifier.glass(shape: Shape) = clip(shape).background(smoked)
-    .background(reflection).border(1.dp, rim, shape)
+private val rail = Color(0xFF222326)
+private val inactive = Color(0xFFB0AAA6)
 
 @Composable
 internal fun Crest(modifier: Modifier = Modifier, tint: Color = Color.Unspecified) {
@@ -43,39 +35,30 @@ internal fun TabRail(
     sharedPosition: (() -> Float)? = null,
     icon: (@Composable (Int, Color) -> Unit)? = null
 ) {
-    val position = animateFloatAsState(if (sharedPosition == null) selected.toFloat() else 0f, spring(dampingRatio = 1f, stiffness = 620f), label = "Lens position")
+    val position = animateFloatAsState(if (sharedPosition == null) selected.toFloat() else 0f,
+        tween(155, easing = glide), label = "Selected tab")
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-    val shape = RoundedCornerShape(30.dp)
-    Box(modifier.glass(shape).padding(5.dp)) {
-        // The lens follows the measured tab width and scales with font size.
+    Box(modifier.clip(RoundedCornerShape(20.dp)).background(rail).padding(horizontal = 4.dp, vertical = 3.dp)) {
+        // Draw only the short copper line as the selection moves. Keep each hit area fixed.
         Box(Modifier.matchParentSize()) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(1f / labels.size)
                 .graphicsLayer {
-                    val x = sharedPosition?.invoke() ?: position.value
-                    val travel = kotlin.math.abs(selected - x).coerceAtMost(1f)
-                    translationX = size.width * x * direction
-                    scaleX = 1f + travel * .075f
-                    scaleY = 1f - travel * .045f
-                }
-                .clip(RoundedCornerShape(25.dp)).background(lens).background(reflection)
-                .border(1.dp, rim, RoundedCornerShape(25.dp)))
+                    translationX = size.width * (sharedPosition?.invoke() ?: position.value) * direction
+                }, contentAlignment = Alignment.TopCenter) {
+                Spacer(Modifier.width(28.dp).height(2.dp).background(Amber, RoundedCornerShape(1.dp)))
+            }
         }
         Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
             labels.forEachIndexed { index, label ->
                 val source = remember { MutableInteractionSource() }
                 val held by source.collectIsPressedAsState()
                 val hover by source.collectIsHoveredAsState()
-                val scale = animateFloatAsState(if (held) .967f else 1f, tween(if (held) 60 else 150, easing = glide), label = "Press")
-                val wash by animateColorAsState(when {
-                    held -> Color(0x20FFE1BE)
-                    hover -> Color(0x12FFFFFF)
-                    else -> Color.Transparent
-                }, tween(95), label = "Glass reflection")
+                val scale = animateFloatAsState(if (held) .975f else 1f, tween(if (held) 45 else 105, easing = glide), label = "Press")
                 val active = selected == index
-                val tint by animateColorAsState(if (active) Cream else Mist, tween(115), label = "Tab ink")
+                val tint = if (active) Latte else inactive
                 Column(Modifier.weight(1f).graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-                    .clip(RoundedCornerShape(25.dp))
-                    .background(wash)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(if (hover) Color(0x0EFFFFFF) else Color.Transparent)
                     .selectable(active, interactionSource = source, indication = LocalIndication.current,
                         role = Role.Tab, onClick = { if (!active) select(index) })
                     .heightIn(min = 48.dp).padding(vertical = 7.dp),

@@ -22,7 +22,7 @@ private fun Modifier.pressDepth(source: MutableInteractionSource): Modifier {
     val over by source.collectIsHoveredAsState()
     val depth = animateFloatAsState(
         when { down -> 1f; over -> -.24f; else -> 0f },
-        tween(if (down) 65 else 155, easing = glide), label = "Button depth"
+        tween(if (down) 45 else 120, easing = glide), label = "Button depth"
     )
     return graphicsLayer {
         val amount = depth.value
@@ -39,6 +39,7 @@ internal fun FluidButton(
 ) {
     val source = remember { MutableInteractionSource() }
     Button(onClick, modifier.pressDepth(source), enabled = enabled,
+        colors = ButtonDefaults.buttonColors(containerColor = Mocha, contentColor = Cream),
         interactionSource = source, content = content)
 }
 

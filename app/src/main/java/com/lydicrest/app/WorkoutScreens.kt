@@ -140,7 +140,7 @@ fun ActiveWorkoutScreen(
     var selectedExerciseId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     var showPrevious by rememberSaveable(workout.id) { mutableStateOf(false) }
     val tabPosition = androidx.compose.animation.core.animateFloatAsState(
-        if (showPrevious) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 620f), label = "Session tab"
+        if (showPrevious) 1f else 0f, androidx.compose.animation.core.tween(155, easing = glide), label = "Session tab"
     )
     var previousWorkoutId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     BackHandler(enabled = selectedExerciseId != null) { selectedExerciseId = null }

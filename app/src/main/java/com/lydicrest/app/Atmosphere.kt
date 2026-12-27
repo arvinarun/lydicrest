@@ -32,9 +32,8 @@ internal fun Atmosphere(page: Page, training: Boolean, list: LazyListState) {
     val home = page == Page.Home && !training
     val visibility = animateFloatAsState(if (photo == null) 0f else if (home) 1f else .27f, tween(175), label = "Landscape")
     val drift = remember { Animatable(0f) }
-    LaunchedEffect(home) {
-        if (home) {
-            drift.snapTo(0f)
+    LaunchedEffect(home, photo) {
+        if (home && photo != null && drift.value < 1f) {
             drift.animateTo(1f, tween(8500, easing = glide))
         }
     }
@@ -45,6 +44,8 @@ internal fun Atmosphere(page: Page, training: Boolean, list: LazyListState) {
                     (list.firstVisibleItemScrollOffset / 110.dp.toPx()).coerceIn(0f, 1f) else 1f
                 alpha = visibility.value * (1f - .76f * offset)
                 translationY = -offset * 32.dp.toPx()
+                // Keep the scaled photograph inside the bounds of its gradient mask.
+                clip = true
             }) {
                 Image(image, null, Modifier.fillMaxSize().graphicsLayer {
                     scaleX = 1.055f
