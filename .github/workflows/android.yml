@@ -24,22 +24,42 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-      - name: Prepare stable signing when configured
+      - name: Require stable signing
         env:
           LYDICREST_KEYSTORE_B64: ${{ secrets.LYDICREST_KEYSTORE_B64 }}
+          LYDICREST_STORE_PASSWORD: ${{ secrets.LYDICREST_STORE_PASSWORD }}
+          LYDICREST_KEY_ALIAS: ${{ secrets.LYDICREST_KEY_ALIAS }}
+          LYDICREST_KEY_PASSWORD: ${{ secrets.LYDICREST_KEY_PASSWORD }}
         run: |
-          if [ -n "$LYDICREST_KEYSTORE_B64" ]; then
-            printf '%s' "$LYDICREST_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/lydicrest.jks"
-            echo "LYDICREST_KEYSTORE_PATH=$RUNNER_TEMP/lydicrest.jks" >> "$GITHUB_ENV"
-          fi
+          set -euo pipefail
+          for name in LYDICREST_KEYSTORE_B64 LYDICREST_STORE_PASSWORD LYDICREST_KEY_ALIAS LYDICREST_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing $name. Configure stable signing before building an installable APK."
+              exit 1
+            fi
+          done
+          printf '%s' "$LYDICREST_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/lydicrest-signing.p12"
+          chmod 600 "$RUNNER_TEMP/lydicrest-signing.p12"
+          echo "LYDICREST_KEYSTORE_PATH=$RUNNER_TEMP/lydicrest-signing.p12" >> "$GITHUB_ENV"
       - name: Build debug APK
         env:
+          LYDICREST_REQUIRE_STABLE_SIGNING: 'true'
           LYDICREST_STORE_PASSWORD: ${{ secrets.LYDICREST_STORE_PASSWORD }}
           LYDICREST_KEY_ALIAS: ${{ secrets.LYDICREST_KEY_ALIAS }}
           LYDICREST_KEY_PASSWORD: ${{ secrets.LYDICREST_KEY_PASSWORD }}
         run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
+      - name: Verify APK signing certificate
+        run: |
+          set -euo pipefail
+          expected="$(tr -d '\r\n' < signing-cert.sha256)"
+          actual="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [ -z "$actual" ] || [ "$actual" != "$expected" ]; then
+            echo "::error::APK was not signed with the pinned Lydicrest key."
+            exit 1
+          fi
+          echo "Stable signing certificate verified."
       - uses: actions/upload-artifact@v4
         with:
-          name: lydicrest-debug-apk
+          name: lydicrest-stable-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 

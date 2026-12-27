@@ -11,7 +11,7 @@ Lydicrest is a local-first Android workout tracker. The current source contains 
 
 The project currently has no Gradle wrapper because the development environment did not have Gradle or network access to generate one. GitHub Actions runs unit tests and builds a debug APK when the user pushes. The user confirmed an earlier debug APK opened on their phone; newer flows still need device testing.
 
-GitHub's runner generated debug signing key is temporary. These APKs are suitable for early smoke tests but are not yet safe for upgrade testing with data you need to keep. Stable signing must be configured before relying on in-place updates.
+Earlier CI debug APKs used temporary signing keys. The project now has a private stable key in the Git-ignored `.local/` folder, and CI requires the four signing secrets before it will upload another APK. Follow [docs/SIGNING.md](docs/SIGNING.md) for the one-time backup, reinstall, and restore needed to switch from an earlier temporary-key APK. Later APKs signed with the pinned key can update in place while preserving local data.
 See [docs/SIGNING.md](docs/SIGNING.md) for the private keystore setup.
 
 GitHub Actions runs a debug build with Gradle 8.13 and uploads the APK as a workflow artifact after each push to `main`.

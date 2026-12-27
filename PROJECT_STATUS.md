@@ -26,6 +26,7 @@ Updated: 2026-12-27
 - Reworked active workout into a compact exercise list and a focused set entry screen. Complete exercise saves its collapsed state; older databases migrate without clearing history. CSV/XLSX exports include exercise completion time. Added an original charcoal and warm accent theme (pending CI and device testing).
 - Added a Current/Previous switch during workouts, recent exercise performance and best logged sets in focused entry, and confirmed deletion of finished workouts with their groups, exercises, and sets (pending CI and device testing).
 - Added an opt-in debug sample history action with three labeled workouts and bulk sample removal for phone testing (pending CI and device testing).
+- Created a private stable signing key in Git-ignored `.local/`, pinned its public certificate fingerprint, and made CI reject missing or changed signing credentials before uploading an APK (pending secrets and CI test).
 
 ## Repository handoff
 
@@ -35,13 +36,13 @@ Updated: 2026-12-27
 ## Verification
 
 - GitHub Actions runs unit tests and builds a debug APK on pushes. The user handles commits and pushes; current source changes still need a build.
-- The user confirmed the debug APK opened on their phone and a full backup/restore worked. Later changes still need device testing. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
+- The user confirmed the debug APK opened on their phone and a full backup/restore worked. The local private keystore was verified against the pinned public certificate fingerprint. Stable-signed CI and in-place upgrade tests are pending. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
 
 ## Next tasks
 
 1. Test the full workout flow on a phone, including restart recovery and completed workout editing.
 2. Test CSV/XLSX exports and later changes on a device.
-3. Establish the private stable signing key, then test in-place APK upgrades with existing workout history.
+3. Back up the private key and configure the four GitHub Actions secrets, then perform the one-time backup/reinstall/restore from the old temporary-key APK. Test the next stable-signed APK as an in-place update with existing workout history.
 4. Review the focused exercise flow and visual spacing with the user on a phone, then refine it from their feedback.
 
 ## Technical decisions
@@ -53,7 +54,7 @@ Updated: 2026-12-27
 - Incomplete set drafts use a zero completion timestamp. A set receives its timestamp when all fields required by its measurement type are valid.
 - Week boundaries use the device's local Monday-to-Sunday calendar; counts use set completion timestamps.
 - Library entries are archived instead of physically deleted. Workout exercise rows keep name/category/group snapshots.
-- CI can use a stable keystore from four GitHub Actions secrets; without them, it still produces a temporary-key debug APK. The private key is not committed.
+- CI requires the stable keystore from four GitHub Actions secrets and verifies the output APK against the pinned certificate fingerprint. The private key and passwords are not committed.
 - Full restore validates a backup before clearing data, previews its contents, then replaces all tables in a single transaction. Backups capture an active timer as paused.
 
 ## Known limitations
@@ -63,4 +64,4 @@ Updated: 2026-12-27
 - App/device restart recovery and current screen flows need device testing.
 - Workout deletion, the Previous tab, and exercise performance cards still need a build and device test.
 - Local Gradle wrapper generation and Android builds require a machine with the Android toolchain; CI can build without a wrapper.
-- CI's default debug signing key changes between runners; do not rely on these APKs for in-place updates until stable signing is configured.
+- Earlier temporary-key APKs cannot be updated with the new stable key. Their local data must be exported before the one-time reinstall and restored afterward.

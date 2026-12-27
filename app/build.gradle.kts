@@ -11,6 +11,9 @@ val signingKeyAlias = System.getenv("LYDICREST_KEY_ALIAS")
 val signingKeyPassword = System.getenv("LYDICREST_KEY_PASSWORD")
 val signingValues = listOf(signingPath, signingStorePassword, signingKeyAlias, signingKeyPassword)
 val stableSigningConfigured = signingValues.all { !it.isNullOrBlank() }
+if (System.getenv("LYDICREST_REQUIRE_STABLE_SIGNING") == "true" && !stableSigningConfigured) {
+    throw GradleException("This build requires the stable Lydicrest signing key")
+}
 if (signingValues.any { !it.isNullOrBlank() } && !stableSigningConfigured) {
     throw GradleException("Stable signing requires all four LYDICREST signing environment variables")
 }
@@ -23,8 +26,8 @@ android {
         applicationId = "com.lydicrest.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.7.0"
     }
 
     signingConfigs {
