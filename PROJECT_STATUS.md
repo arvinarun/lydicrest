@@ -24,6 +24,8 @@ Updated: 2026-12-27
 - Limited timer refreshes to running workouts; weekly and monthly screens now refresh at the device's next local midnight instead of every second (pending CI and device testing).
 - Exercise history now queries only the selected exercise instead of loading all recorded sets into the progress screen (pending CI and device testing).
 - Reworked active workout into a compact exercise list and a focused set entry screen. Complete exercise saves its collapsed state; older databases migrate without clearing history. CSV/XLSX exports include exercise completion time. Added an original charcoal and warm accent theme (pending CI and device testing).
+- Added a Current/Previous switch during workouts, recent exercise performance and best logged sets in focused entry, and confirmed deletion of finished workouts with their groups, exercises, and sets (pending CI and device testing).
+- Added an opt-in debug sample history action with three labeled workouts and bulk sample removal for phone testing (pending CI and device testing).
 
 ## Repository handoff
 
@@ -59,6 +61,6 @@ Updated: 2026-12-27
 - Monthly totals can be browsed month by month; a longer trend visualization is not yet included.
 - Personal records use best logged values within compatible measurement formats. Weighted sets compare load first, then reps or time, without estimated strength calculations.
 - App/device restart recovery and current screen flows need device testing.
-- The focused exercise flow, Room 1→2 migration, and updated theme still need a build and device test.
+- Workout deletion, the Previous tab, and exercise performance cards still need a build and device test.
 - Local Gradle wrapper generation and Android builds require a machine with the Android toolchain; CI can build without a wrapper.
 - CI's default debug signing key changes between runners; do not rely on these APKs for in-place updates until stable signing is configured.

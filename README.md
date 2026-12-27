@@ -1,6 +1,6 @@
 # Lydicrest
 
-Lydicrest is a local-first Android workout tracker. The current source contains the agreed 111-set exercise catalog, workout selection, persistent sessions, focused exercise entry with saved completion, weekly progress, history, editable bodyweight entries, an editable exercise library, CSV/XLSX exports, and full JSON backup/restore. Completed workouts can be edited. The progress screen shows exercise history, best logged sets, and selectable month totals; workout summaries show simple personal records.
+Lydicrest is a local-first Android workout tracker. The current source contains the agreed 111-set exercise catalog, workout selection, persistent sessions, focused exercise entry with saved completion, weekly progress, history, editable bodyweight entries, an editable exercise library, CSV/XLSX exports, and full JSON backup/restore. Completed workouts can be edited or deleted. During a workout, a Previous tab opens history; focused exercise entry shows recent sessions and best logged sets. The progress screen shows exercise history and selectable month totals; workout summaries show simple personal records.
 
 ## Open and build
 
@@ -15,6 +15,8 @@ GitHub's runner generated debug signing key is temporary. These APKs are suitabl
 See [docs/SIGNING.md](docs/SIGNING.md) for the private keystore setup.
 
 GitHub Actions runs a debug build with Gradle 8.13 and uploads the APK as a workflow artifact after each push to `main`.
+
+The debug History screen has an optional **Add sample workouts** action for testing previous performance. It creates three labeled workouts and offers **Remove sample workouts** to clear them. Samples count toward progress until removed. This action is hidden in non-debug builds.
 
 ## Data safety
 

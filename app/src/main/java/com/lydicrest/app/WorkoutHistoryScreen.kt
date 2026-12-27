@@ -1,16 +1,21 @@
 package com.lydicrest.app
 
+import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,14 +24,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.lydicrest.app.data.AppDatabase
 import com.lydicrest.app.data.Exercise
 import com.lydicrest.app.data.MuscleGroup
 import com.lydicrest.app.data.TargetCategory
 import com.lydicrest.app.data.WorkoutRepository
+import com.lydicrest.app.data.DemoHistoryRepository
 import com.lydicrest.app.data.bestSets
 import com.lydicrest.app.data.description
 import com.lydicrest.app.data.hasRequiredValues
@@ -35,16 +43,26 @@ import com.lydicrest.app.data.trainingWeek
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 @Composable
 fun WorkoutHistoryScreen(
     database: AppDatabase,
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
+    embeddedInWorkout: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val isDebugBuild = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     val workouts by remember(database) { database.dao().observeFinishedWorkouts() }
         .collectAsState(initial = emptyList())
+    val repository = remember(database) { WorkoutRepository(database) }
+    val demoRepository = remember(database) { DemoHistoryRepository(database) }
+    val scope = rememberCoroutineScope()
+    var deleteId by remember { mutableStateOf<String?>(null) }
+    var confirmRemoveSamples by remember { mutableStateOf(false) }
+    var sampleMessage by remember { mutableStateOf("") }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp),
@@ -52,8 +70,31 @@ fun WorkoutHistoryScreen(
     ) {
         item {
             Column {
-                Text("Workout history", style = MaterialTheme.typography.headlineMedium)
-                TextButton(onClick = onBack) { Text("Back") }
+                Text(if (embeddedInWorkout) "Previous workouts" else "Workout history",
+                    style = MaterialTheme.typography.headlineMedium)
+                if (embeddedInWorkout) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = false, onClick = onBack, label = { Text("Current") })
+                    FilterChip(selected = true, onClick = {}, label = { Text("Previous") })
+                } else TextButton(onClick = onBack) { Text("Back") }
+            }
+        }
+        if (isDebugBuild) item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Button(onClick = {
+                    scope.launch {
+                        sampleMessage = try {
+                            val added = demoRepository.addSamples()
+                            if (added > 0) "Added $added sample workouts" else "Sample workouts are already present"
+                        } catch (error: Exception) {
+                            "Could not add samples: ${error.localizedMessage ?: "Unknown error"}"
+                        }
+                    }
+                }) { Text("Add sample workouts") }
+                if (workouts.any { DemoHistoryRepository.isSample(it.id) }) {
+                    TextButton(onClick = { confirmRemoveSamples = true }) { Text("Remove sample workouts") }
+                }
+                Text("Samples affect progress until removed.", style = MaterialTheme.typography.bodySmall)
+                if (sampleMessage.isNotEmpty()) Text(sampleMessage, style = MaterialTheme.typography.bodySmall)
             }
         }
         if (workouts.isEmpty()) item { Text("No finished workouts yet.") }
@@ -61,11 +102,33 @@ fun WorkoutHistoryScreen(
             Card(modifier = Modifier.fillMaxWidth().clickable { onOpen(workout.id) }) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(dateLabel(workout.startedAtEpochMs), style = MaterialTheme.typography.titleMedium)
+                    if (DemoHistoryRepository.isSample(workout.id)) Text("Sample workout",
+                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                     Text("Duration ${formatDuration(workout.elapsedBeforeRunMs)}")
+                    TextButton(onClick = { deleteId = workout.id }) { Text("Delete workout") }
                 }
             }
         }
     }
+    if (deleteId != null) ConfirmDeleteWorkoutDialog(
+        onDismiss = { deleteId = null },
+        onConfirm = {
+            deleteId?.let { id ->
+                deleteId = null
+                scope.launch { repository.deleteFinishedWorkout(id) }
+            }
+        },
+    )
+    if (confirmRemoveSamples) AlertDialog(
+        onDismissRequest = { confirmRemoveSamples = false },
+        title = { Text("Remove sample workouts?") },
+        text = { Text("This removes all labeled sample workouts and their sets. Your other workouts stay in history.") },
+        confirmButton = { TextButton(onClick = {
+            confirmRemoveSamples = false
+            scope.launch { sampleMessage = "Removed ${demoRepository.removeSamples()} sample workouts" }
+        }) { Text("Remove samples") } },
+        dismissButton = { TextButton(onClick = { confirmRemoveSamples = false }) { Text("Keep samples") } },
+    )
 }
 
 @Composable
@@ -88,7 +151,9 @@ fun WorkoutDetailScreen(
         .collectAsState(initial = emptyList())
     val performance by remember(database) { dao.observePerformance() }.collectAsState(initial = emptyList())
     val repository = remember(database) { WorkoutRepository(database) }
+    val scope = rememberCoroutineScope()
     var editing by remember(workoutId) { mutableStateOf(false) }
+    var confirmDelete by remember(workoutId) { mutableStateOf(false) }
     BackHandler(enabled = editing) { editing = false }
     val week = workout?.let { trainingWeek(Instant.ofEpochMilli(it.startedAtEpochMs), ZoneId.systemDefault()) }
     val weeklyCounts by remember(database, week) {
@@ -131,8 +196,13 @@ fun WorkoutDetailScreen(
                 Text("Workout summary", style = MaterialTheme.typography.headlineMedium)
                 TextButton(onClick = onBack) { Text("Back") }
                 TextButton(onClick = { editing = true }, enabled = workout != null) { Text("Edit workout") }
+                TextButton(onClick = { confirmDelete = true }, enabled = workout?.finishedAtEpochMs != null) {
+                    Text("Delete workout")
+                }
                 workout?.let {
                     Text(dateLabel(it.startedAtEpochMs), style = MaterialTheme.typography.titleMedium)
+                    if (DemoHistoryRepository.isSample(it.id)) Text("Sample workout",
+                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                     Text("${sets.count { set -> set.hasRequiredValues() }} completed sets · ${formatDuration(it.elapsedBeforeRunMs)}")
                     Text(workoutGroups.mapNotNull { selected ->
                         groups.firstOrNull { group -> group.id == selected.muscleGroupId }?.name
@@ -174,6 +244,26 @@ fun WorkoutDetailScreen(
             }
         }
     }
+    if (confirmDelete) ConfirmDeleteWorkoutDialog(
+        onDismiss = { confirmDelete = false },
+        onConfirm = {
+            confirmDelete = false
+            scope.launch {
+                if (repository.deleteFinishedWorkout(workoutId)) onBack()
+            }
+        },
+    )
+}
+
+@Composable
+private fun ConfirmDeleteWorkoutDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete this workout?") },
+        text = { Text("This permanently removes its exercises and sets. Weekly progress and records will update.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Delete workout") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Keep workout") } },
+    )
 }
 
 private fun dateLabel(epochMs: Long): String = DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm")

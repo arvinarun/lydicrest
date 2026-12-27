@@ -17,6 +17,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,10 +42,14 @@ import com.lydicrest.app.data.TargetCategory
 import com.lydicrest.app.data.Workout
 import com.lydicrest.app.data.WorkoutExercise
 import com.lydicrest.app.data.WorkoutRepository
+import com.lydicrest.app.data.bestSets
 import com.lydicrest.app.data.canCompleteExercise
 import com.lydicrest.app.data.description
 import com.lydicrest.app.data.elapsedAt
 import com.lydicrest.app.data.hasRequiredValues
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -130,7 +135,11 @@ fun ActiveWorkoutScreen(
     var addForGroup by remember { mutableStateOf<String?>(null) }
     var confirmFinish by remember { mutableStateOf(false) }
     var selectedExerciseId by remember(workout.id) { mutableStateOf<String?>(null) }
+    var showPrevious by remember(workout.id) { mutableStateOf(false) }
+    var previousWorkoutId by remember(workout.id) { mutableStateOf<String?>(null) }
     BackHandler(enabled = selectedExerciseId != null) { selectedExerciseId = null }
+    BackHandler(enabled = showPrevious && previousWorkoutId == null) { showPrevious = false }
+    BackHandler(enabled = previousWorkoutId != null) { previousWorkoutId = null }
 
     LaunchedEffect(workout.id, workout.timerRunning, editingCompleted) {
         if (workout.timerRunning && !editingCompleted) {
@@ -146,7 +155,25 @@ fun ActiveWorkoutScreen(
     }
 
     val focusedExercise = workoutExercises.firstOrNull { it.id == selectedExerciseId }
-    if (focusedExercise != null) {
+    if (previousWorkoutId != null) {
+        WorkoutDetailScreen(
+            workoutId = previousWorkoutId!!,
+            database = database,
+            groups = groups,
+            categories = categories,
+            catalogExercises = exercises,
+            onBack = { previousWorkoutId = null },
+            modifier = modifier,
+        )
+    } else if (showPrevious) {
+        WorkoutHistoryScreen(
+            database = database,
+            onBack = { showPrevious = false },
+            onOpen = { previousWorkoutId = it },
+            embeddedInWorkout = true,
+            modifier = modifier,
+        )
+    } else if (focusedExercise != null) {
         ExerciseEntryScreen(
             item = focusedExercise,
             sets = loggedSets.filter { it.workoutExerciseId == focusedExercise.id },
@@ -166,6 +193,10 @@ fun ActiveWorkoutScreen(
         item {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(if (editingCompleted) "Edit workout" else "Active workout", style = MaterialTheme.typography.headlineMedium)
+                if (!editingCompleted) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = true, onClick = {}, label = { Text("Current") })
+                    FilterChip(selected = false, onClick = { showPrevious = true }, label = { Text("Previous") })
+                }
                 Text(formatDuration(workout.elapsedAt(now)), style = MaterialTheme.typography.headlineLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (editingCompleted) {
@@ -300,9 +331,9 @@ private fun ExerciseEntryScreen(
 ) {
     val scope = rememberCoroutineScope()
     var confirmRemove by remember(item.id) { mutableStateOf(false) }
-    val previousSet by remember(item.exerciseIdSnapshot, workoutStartEpochMs) {
-        database.dao().observePreviousSet(item.exerciseIdSnapshot, workoutStartEpochMs)
-    }.collectAsState(initial = null)
+    val priorPerformance by remember(item.exerciseIdSnapshot, workoutStartEpochMs) {
+        database.dao().observePriorExercisePerformance(item.exerciseIdSnapshot, workoutStartEpochMs)
+    }.collectAsState(initial = emptyList())
     LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -314,7 +345,26 @@ private fun ExerciseEntryScreen(
                     style = MaterialTheme.typography.labelLarge)
                 Text(item.exerciseNameSnapshot, style = MaterialTheme.typography.headlineMedium)
                 Text("${sets.count { it.completedAtEpochMs > 0 && it.hasRequiredValues() }} completed sets")
-                previousSet?.let { Text("Previous · ${it.description()}") }
+            }
+        }
+        if (priorPerformance.isEmpty()) item {
+            Text("No earlier sets recorded for this exercise.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        if (priorPerformance.isNotEmpty()) item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Previous performance", style = MaterialTheme.typography.titleMedium)
+                    val best = bestSets(priorPerformance.map { it.set }).take(3)
+                    if (best.isNotEmpty()) Text("Best · ${best.joinToString("  /  ") { it.description() }}",
+                        style = MaterialTheme.typography.bodySmall)
+                    priorPerformance.groupBy { it.workoutId }.values.take(3).forEach { session ->
+                        val date = DateTimeFormatter.ofPattern("d MMM yyyy").format(
+                            Instant.ofEpochMilli(session.first().workoutStartedAtEpochMs).atZone(ZoneId.systemDefault()))
+                        Text("$date · ${session.joinToString("  /  ") { it.set.description() }}",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
         itemsIndexed(sets, key = { _, set -> set.id }) { index, set ->

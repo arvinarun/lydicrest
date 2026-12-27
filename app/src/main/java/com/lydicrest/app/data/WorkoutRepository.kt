@@ -50,6 +50,16 @@ class WorkoutRepository(private val database: AppDatabase) {
         ))
     }
 
+    suspend fun deleteFinishedWorkout(id: String): Boolean = database.withTransaction {
+        val workout = dao.getWorkout(id) ?: return@withTransaction false
+        if (workout.finishedAtEpochMs == null) return@withTransaction false
+        dao.deleteSetsForWorkout(id)
+        dao.deleteExercisesForWorkout(id)
+        dao.deleteGroupsForWorkout(id)
+        dao.deleteWorkoutRow(id)
+        true
+    }
+
     suspend fun addExercise(workoutId: String, exerciseId: String): String? = database.withTransaction {
         dao.getWorkout(workoutId) ?: return@withTransaction null
         val exercise = dao.getExercise(exerciseId) ?: return@withTransaction null
