@@ -124,8 +124,8 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
             val editWeight = editText.toDoubleOrNull()
             val editDate = runCatching { LocalDate.parse(editDateText) }.getOrNull()
                 ?.takeIf { it.year >= 1971 && !it.isAfter(LocalDate.now()) }
-            Panel(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LedgerRow(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${entry.weightValue} ${entry.weightUnit}", style = MaterialTheme.typography.titleMedium)
                     Text(DateTimeFormatter.ofPattern("d MMM yyyy").format(
                         Instant.ofEpochMilli(entry.recordedAtEpochMs).atZone(ZoneId.systemDefault()),

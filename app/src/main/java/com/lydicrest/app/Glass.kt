@@ -23,11 +23,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 private val rim = Brush.linearGradient(listOf(
-    Color(0x70FFE1BE), Color(0x18FFFFFF), Color(0x0AFFFFFF), Color(0x40FDC499)
+    Color(0x49FFE1BE), Color(0x18FFFFFF), Color(0x0AFFFFFF), Color(0x40FDC499)
 ))
 private val reflection = Brush.verticalGradient(listOf(Color(0x16FFFFFF), Color.Transparent))
-private val smoked = Brush.linearGradient(listOf(Color(0xD5473932), Color(0xE41F1E20), Color(0xD52B2421)))
-private val lens = Brush.linearGradient(listOf(Color(0x887A5137), Color(0x553B2B22), Color(0x78694630)))
+private val smoked = Brush.linearGradient(listOf(Color(0xDC333337), Color(0xE41F1E20), Color(0xDC292729)))
+private val lens = Brush.linearGradient(listOf(Color(0x88755C48), Color(0x553B2B22), Color(0x78694630)))
 
 internal fun Modifier.glass(shape: Shape) = clip(shape).background(smoked)
     .background(reflection).border(1.dp, rim, shape)
@@ -43,14 +43,20 @@ internal fun TabRail(
     sharedPosition: (() -> Float)? = null,
     icon: (@Composable (Int, Color) -> Unit)? = null
 ) {
-    val position = animateFloatAsState(if (sharedPosition == null) selected.toFloat() else 0f, tween(185, easing = glide), label = "Lens position")
+    val position = animateFloatAsState(if (sharedPosition == null) selected.toFloat() else 0f, spring(dampingRatio = 1f, stiffness = 620f), label = "Lens position")
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val shape = RoundedCornerShape(30.dp)
-    Box(modifier.shadow(10.dp, shape).glass(shape).padding(5.dp)) {
+    Box(modifier.glass(shape).padding(5.dp)) {
         // The lens follows the measured tab width and scales with font size.
         Box(Modifier.matchParentSize()) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(1f / labels.size)
-                .graphicsLayer { translationX = size.width * (sharedPosition?.invoke() ?: position.value) * direction }
+                .graphicsLayer {
+                    val x = sharedPosition?.invoke() ?: position.value
+                    val travel = kotlin.math.abs(selected - x).coerceAtMost(1f)
+                    translationX = size.width * x * direction
+                    scaleX = 1f + travel * .075f
+                    scaleY = 1f - travel * .045f
+                }
                 .clip(RoundedCornerShape(25.dp)).background(lens).background(reflection)
                 .border(1.dp, rim, RoundedCornerShape(25.dp)))
         }
@@ -72,7 +78,7 @@ internal fun TabRail(
                     .background(wash)
                     .selectable(active, interactionSource = source, indication = LocalIndication.current,
                         role = Role.Tab, onClick = { if (!active) select(index) })
-                    .heightIn(min = 48.dp).padding(vertical = 8.dp),
+                    .heightIn(min = 48.dp).padding(vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
                     icon?.invoke(index, if (active) Amber else tint)

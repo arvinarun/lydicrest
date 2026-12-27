@@ -85,7 +85,7 @@ fun GroupSelectionScreen(
             val toggle = {
                 selected = ArrayList(if (group.id in selected) selected - group.id else selected + group.id)
             }
-            Panel(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clickable { toggle() }) {
+            LedgerRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clickable { toggle() }) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -140,7 +140,7 @@ fun ActiveWorkoutScreen(
     var selectedExerciseId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     var showPrevious by rememberSaveable(workout.id) { mutableStateOf(false) }
     val tabPosition = androidx.compose.animation.core.animateFloatAsState(
-        if (showPrevious) 1f else 0f, androidx.compose.animation.core.tween(185, easing = glide), label = "Session tab"
+        if (showPrevious) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 620f), label = "Session tab"
     )
     var previousWorkoutId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     BackHandler(enabled = selectedExerciseId != null) { selectedExerciseId = null }
@@ -314,7 +314,7 @@ private fun WorkoutExerciseRow(
     sets: List<LoggedSet>,
     onOpen: () -> Unit,
 ) {
-    Panel(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clickable(onClick = onOpen)) {
+    LedgerRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clickable(onClick = onOpen)) {
         Row(modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -365,8 +365,8 @@ private fun ExerciseEntryScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         if (priorPerformance.isNotEmpty()) item {
-            Panel(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LedgerRow(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Caption("Last session")
                     val last = priorPerformance.first().workoutId
                     Text(priorPerformance.takeWhile { it.workoutId == last }.joinToString("  /  ") { it.set.description() })
@@ -388,7 +388,7 @@ private fun ExerciseEntryScreen(
             }
         }
         itemsIndexed(sets, key = { _, set -> set.id }) { index, set ->
-            Panel(modifier = Modifier.fillMaxWidth()) {
+            LedgerRow(modifier = Modifier.fillMaxWidth()) {
                 if (set.completedAtEpochMs > 0 && index != sets.lastIndex && editingSet != set.id) {
                     Row(Modifier.fillMaxWidth().clickable { editingSet = set.id }.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically) {

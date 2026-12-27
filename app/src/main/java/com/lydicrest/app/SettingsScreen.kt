@@ -24,8 +24,8 @@ fun SettingsScreen(database: AppDatabase, defaultWeightUnit: String, onBack: () 
     val scope = rememberCoroutineScope()
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Heading("Settings", "Preferences", onBack)
-        Panel {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LedgerRow {
+            Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Default weight unit", style = MaterialTheme.typography.titleMedium)
                 val units = listOf("kg", "lb")
                 TabRail(units, units.indexOf(defaultWeightUnit).coerceAtLeast(0), { index ->

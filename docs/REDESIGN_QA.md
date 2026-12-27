@@ -1,6 +1,14 @@
-# Lydicrest 0.9.2 verification handoff
+# Lydicrest 0.10.0 verification handoff
 
-## Motion pass
+## Landscape and navigation pass
+
+MainActivity.kt switches screens directly and retains tab state. TabData.kt shares Room catalog and history flows across visits for 15 seconds. Progress reuses weekly counts. Atmosphere.kt decodes drawable-nodpi/summit.png off the main thread. Home uses scroll-linked landscape shading. Glass.kt animates the selection indicator. Library target controls are under Manage.
+
+The 40 Kotlin sources parsed successfully, the 1536 × 1024 PNG decoded locally, and the previously compiled standalone suite passed 19 tests. Android compilation, rendering and frame performance remain unverified. Run the Android commands under Resume here before release.
+
+Compare 0.9.2 and 0.10.0 on the same device with the same saved data. Record first and repeated Home → Progress → History → Library visits and repeat after 20 seconds idle. Check frame times and slow frames with Android Studio System Trace. Verify current history after deletion and restore, expansion and scroll restoration, the Manage controls, text contrast while scrolling and system animations off. NavigationTest includes rapid touch and Home expansion checks.
+
+## Earlier 0.9.2 motion pass
 
 Motion.kt adds shared Material button feedback and a startup skeleton after 140 ms. Glass.kt handles lens travel and reflections. Atmosphere.kt animates two radial gradients on graphics layers for up to 6.8 seconds after navigation. Design.kt keeps the serif wordmark separate from sans-serif headings. Panel resizing is now limited to explicit expanding sections. MainActivity.kt uses a short fade without page movement.
 

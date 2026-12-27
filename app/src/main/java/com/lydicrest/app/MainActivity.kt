@@ -77,11 +77,13 @@ internal fun LydicrestScreen(database: AppDatabase) {
     val weeklyCounts by remember(database, week) {
         database.dao().observeWeeklyCategoryCounts(week.startEpochMs, week.endEpochMs)
     }.collectAsState(initial = emptyList())
-    val counts = weeklyCounts.associate { it.categoryId to it.completedSets }
+    val counts = remember(weeklyCounts) { weeklyCounts.associate { it.categoryId to it.completedSets } }
     val weeklyTotal = categories.sumOf { counts[it.id] ?: 0 }
     val weeklyMinimum = categories.sumOf { it.weeklyMinimum }
     val repository = remember(database) { WorkoutRepository(database) }
     val scope = rememberCoroutineScope()
+    val tabs = remember(database, scope) { TabData(database, scope) }
+    val homeList = rememberLazyListState()
     var page by rememberSaveable { mutableStateOf(Page.Home) }
     var detailId by rememberSaveable { mutableStateOf("") }
     val state = rememberSaveableStateHolder()
@@ -90,9 +92,9 @@ internal fun LydicrestScreen(database: AppDatabase) {
         page = if (page == Page.Detail) Page.History else Page.Home
     }
     MaterialTheme(colorScheme = palette, typography = typeScale, shapes = forms) {
-        CompositionLocalProvider(LocalDefaultWeightUnit provides (defaultWeightUnit ?: "kg")) {
+        CompositionLocalProvider(LocalTabData provides tabs, LocalDefaultWeightUnit provides (defaultWeightUnit ?: "kg")) {
             Box(Modifier.fillMaxSize().background(Ink)) {
-                Atmosphere(page, activeWorkout != null)
+                Atmosphere(page, activeWorkout != null, homeList)
                 Scaffold(containerColor = Color.Transparent, bottomBar = {
                     if (activeWorkout == null && page in Page.tabs) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -114,16 +116,12 @@ internal fun LydicrestScreen(database: AppDatabase) {
                                         page = Page.Detail
                                     }
                                 }, modifier = frame)
-                        } else AnimatedContent(
-                            targetState = page, modifier = frame, label = "Page",
-                            transitionSpec = {
-                                (fadeIn(tween(95, easing = glide)) togetherWith fadeOut(tween(65))).using(null)
-                            }
-                        ) { screen ->
+                        } else Box(frame) {
+                            val screen = page
                             val content: @Composable () -> Unit = {
                                 when (screen) {
                                     Page.Home -> Dashboard(groups, categories, exercises, counts, weeklyTotal,
-                                        weeklyMinimum, clockNow) { page = it }
+                                        weeklyMinimum, clockNow, homeList) { page = it }
                                     Page.Select -> GroupSelectionScreen(groups, categories, counts, home, { ids ->
                                         scope.launch { repository.startWorkout(ids); page = Page.Home }
                                     })
@@ -133,7 +131,7 @@ internal fun LydicrestScreen(database: AppDatabase) {
                                     })
                                     Page.Detail -> WorkoutDetailScreen(detailId, database, groups, categories,
                                         exercises, { page = Page.History })
-                                    Page.Progress -> ProgressScreen(database, groups, clockNow, home)
+                                    Page.Progress -> ProgressScreen(database, groups, clockNow, counts, home)
                                     Page.Library -> LibraryManagerScreen(database, groups, home)
                                     Page.Backup -> ExportScreen(database, home)
                                     Page.Weight -> BodyweightScreen(database, home)
@@ -154,52 +152,39 @@ internal fun LydicrestScreen(database: AppDatabase) {
 @Composable
 private fun Dashboard(
     groups: List<MuscleGroup>, categories: List<TargetCategory>, exercises: List<Exercise>,
-    counts: Map<String, Int>, total: Int, goal: Int, now: Long, go: (Page) -> Unit,
+    counts: Map<String, Int>, total: Int, goal: Int, now: Long, list: LazyListState, go: (Page) -> Unit,
 ) {
     val date = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
-    LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val stack = maxWidth < 290.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
-                val settings: @Composable () -> Unit = {
-                    FluidTextButton(onClick = { go(Page.Settings) }, modifier = Modifier.glass(RoundedCornerShape(24.dp))) {
-                        Text("Settings")
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Caption(date.format(DateTimeFormatter.ofPattern("EEE · d MMM")))
-                            if (!stack) Wordmark()
-                        }
-                        settings()
-                    }
-                    if (stack) Wordmark()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Crest(Modifier.size(30.dp))
+                Spacer(Modifier.weight(1f))
+                FluidTextButton({ go(Page.Settings) }, Modifier.glass(RoundedCornerShape(24.dp))) {
+                    Text("Settings", color = Cream)
                 }
             }
+            Spacer(Modifier.height(60.dp))
+            Wordmark()
+            Caption(date.format(DateTimeFormatter.ofPattern("EEEE · d MMMM")))
         }
         item {
-            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(26.dp))) {
-                Column(Modifier.fillMaxWidth().ridgeline().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Caption("This week")
-                            Text("$total", fontSize = 46.sp, lineHeight = 52.sp, letterSpacing = (-1.5).sp, fontWeight = FontWeight.Medium)
-                            Text("of $goal sets", color = Mist)
-                        }
-                        WeekDial(total, goal)
-                    }
-                    FluidButton(onClick = { go(Page.Select) }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
-                        Text("Start workout   →")
-                    }
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Caption("This week")
+                    Text("$total", fontSize = 50.sp, lineHeight = 54.sp, letterSpacing = (-2).sp)
+                    Text("of $goal sets", color = Mist)
                 }
+                WeekDial(total, goal)
+            }
+            FluidButton(onClick = { go(Page.Select) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text("Start workout   →")
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf(Page.Weight, Page.Backup).forEach { target ->
-                    FluidOutlinedButton({ go(target) }, Modifier.weight(1f).heightIn(min = 50.dp),
-                        contentPadding = PaddingValues(8.dp)) { Text(target.title) }
+                    FluidTextButton({ go(target) }, Modifier.weight(1f)) { Text(target.title, color = Latte) }
                 }
             }
         }
@@ -213,31 +198,44 @@ private fun Dashboard(
 @Composable
 private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exercises: List<Exercise>, weeklyCounts: Map<String, Int>) {
     var expanded by rememberSaveable(group.id) { mutableStateOf(false) }
-    Panel(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(group.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                FluidTextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Less  −" else "Details  +") }
+    val done = categories.sumOf { weeklyCounts[it.id] ?: 0 }
+    val goal = categories.sumOf { it.weeklyMinimum }
+    val turn = animateFloatAsState(if (expanded) 45f else 0f, tween(170, easing = glide), label = "Disclosure")
+    LedgerRow {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().clickable(
+                onClickLabel = if (expanded) "Hide details" else "Show details"
+            ) { expanded = !expanded }.heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(group.name, style = MaterialTheme.typography.titleLarge)
+                    Text("$done of $goal sets", style = MaterialTheme.typography.bodySmall, color = Mist)
+                }
+                Text(if (goal > 0) "${done.toLong() * 100 / goal}%" else "—",
+                    style = MaterialTheme.typography.titleLarge, color = if (done > 0) Latte else Mist)
+                Text("+", Modifier.padding(start = 16.dp).graphicsLayer { rotationZ = turn.value },
+                    color = Amber, fontSize = 21.sp)
             }
-            ProgressIndicator(categories.sumOf { weeklyCounts[it.id] ?: 0 }, categories.sumOf { it.weeklyMinimum })
             AnimatedVisibility(expanded, enter = fadeIn(tween(125)) + expandVertically(tween(205, easing = glide)),
-                exit = fadeOut(tween(85)) + shrinkVertically(tween(150, easing = glide))) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { categories.forEach { category ->
-                Column {
-                    val qualifier = when {
-                        category.isSkill -> " · skill"
-                        category.isAnchor -> " · anchor"
-                        else -> ""
+                exit = fadeOut(tween(85)) + shrinkVertically(tween(150, easing = glide))) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    categories.forEach { category ->
+                        Column {
+                            val qualifier = when {
+                                category.isSkill -> " · skill"
+                                category.isAnchor -> " · anchor"
+                                else -> ""
+                            }
+                            Text("${category.name} · ${category.weeklyMinimum}$qualifier", style = MaterialTheme.typography.titleSmall)
+                            ProgressIndicator(weeklyCounts[category.id] ?: 0, category.weeklyMinimum)
+                            Text(
+                                exercises.filter { it.categoryId == category.id }.joinToString(" / ") { it.name },
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
-                    Text("${category.name} · ${category.weeklyMinimum}$qualifier", style = MaterialTheme.typography.titleSmall)
-                    ProgressIndicator(weeklyCounts[category.id] ?: 0, category.weeklyMinimum)
-                    Text(
-                        exercises.filter { it.categoryId == category.id }.joinToString(" / ") { it.name },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
                 }
             }
-            } }
         }
     }
 }

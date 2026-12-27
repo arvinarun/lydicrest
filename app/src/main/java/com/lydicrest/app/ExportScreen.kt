@@ -111,8 +111,8 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (message.isNotBlank()) Text(message, color = if (message.contains("failed") ||
             message.startsWith("Invalid")) MaterialTheme.colorScheme.error else Amber)
-        Panel {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LedgerRow {
+            Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Caption("Full backup")
                 Text("Save workouts, bodyweight, settings and your library in one JSON file.")
                 FluidButton({ backupLauncher.launch("lydicrest-full-backup.json") }, Modifier.fillMaxWidth(),
@@ -121,8 +121,8 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
                     Modifier.fillMaxWidth(), enabled = !busy) { Text("Restore backup") }
             }
         }
-        Panel {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LedgerRow {
+            Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Caption("Spreadsheets")
                 Text("For analysis only. Use a full backup to restore the app.", color = Mist)
                 FluidOutlinedButton({ xlsxLauncher.launch("lydicrest-history.xlsx") }, Modifier.fillMaxWidth(),

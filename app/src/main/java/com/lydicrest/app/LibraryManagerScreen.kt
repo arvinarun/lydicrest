@@ -3,6 +3,7 @@ package com.lydicrest.app
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.HorizontalDivider
 
 import androidx.compose.foundation.layout.Arrangement
@@ -52,10 +53,8 @@ fun LibraryManagerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val categories by remember(database) { database.dao().observeAllCategories() }
-        .collectAsState(initial = emptyList())
-    val exercises by remember(database) { database.dao().observeAllExercises() }
-        .collectAsState(initial = emptyList())
+    val categories by LocalTabData.current.categories.collectAsState()
+    val exercises by LocalTabData.current.exercises.collectAsState()
     val repository = remember(database) { LibraryRepository(database) }
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -64,9 +63,10 @@ fun LibraryManagerScreen(
     var categoryDraft by remember { mutableStateOf<CategoryDraft?>(null) }
     var exerciseDraft by remember { mutableStateOf<ExerciseDraft?>(null) }
 
+    val byTarget = remember(exercises) { exercises.groupBy { it.categoryId } }
     val visible = categories.filter { target ->
         (filter == null || filter == target.muscleGroupId) && (showArchived || !target.archived) &&
-            (target.name.contains(search.trim(), true) || exercises.any {
+            (target.name.contains(search.trim(), true) || byTarget[target.id].orEmpty().any {
                 it.categoryId == target.id && (showArchived || !it.archived) && it.name.contains(search.trim(), true)
             })
     }
@@ -105,28 +105,37 @@ fun LibraryManagerScreen(
                 }
             }
             items(visible.filter { it.muscleGroupId == group.id }, key = { it.id }) { category ->
-                Panel(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                var manage by rememberSaveable(category.id) { mutableStateOf(false) }
+                LedgerRow(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             "${category.name} · ${category.weeklyMinimum} sets${if (category.archived) " · archived" else ""}",
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        Row(Modifier.horizontalScroll(rememberScrollState())) {
-                            FluidTextButton(onClick = { categoryDraft = CategoryDraft(category, group.id) }) { Text("Edit") }
-                            FluidTextButton(onClick = { scope.launch { repository.setCategoryArchived(category, !category.archived) } }) {
-                                Text(if (category.archived) "Restore" else "Archive")
-                            }
-                            if (!category.archived) {
-                                FluidTextButton(onClick = { exerciseDraft = ExerciseDraft(null, category.id) }) { Text("Add exercise") }
-                            }
-                        }
-                        exercises.filter { it.categoryId == category.id && (showArchived || !it.archived) }.forEach { exercise ->
-                            HorizontalDivider()
-                            Text(exercise.name + if (exercise.archived) " · archived" else "")
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                FluidTextButton(onClick = { exerciseDraft = ExerciseDraft(exercise, category.id) }) { Text("Edit") }
-                                FluidTextButton(onClick = { scope.launch { repository.setExerciseArchived(exercise, !exercise.archived) } }) {
-                                    Text(if (exercise.archived) "Restore" else "Archive")
+                        if (!manage) Text(byTarget[category.id].orEmpty()
+                            .filter { showArchived || !it.archived }.joinToString("  ·  ") { it.name },
+                            style = MaterialTheme.typography.bodyMedium, color = Mist)
+                        FluidTextButton({ manage = !manage }) { Text(if (manage) "Close  −" else "Manage  +") }
+                        AnimatedVisibility(manage) {
+                            Column {
+                                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                    FluidTextButton(onClick = { categoryDraft = CategoryDraft(category, group.id) }) { Text("Edit") }
+                                    FluidTextButton(onClick = { scope.launch { repository.setCategoryArchived(category, !category.archived) } }) {
+                                        Text(if (category.archived) "Restore" else "Archive")
+                                    }
+                                    if (!category.archived) {
+                                        FluidTextButton(onClick = { exerciseDraft = ExerciseDraft(null, category.id) }) { Text("Add exercise") }
+                                    }
+                                }
+                                byTarget[category.id].orEmpty().filter { showArchived || !it.archived }.forEach { exercise ->
+                                    HorizontalDivider()
+                                    Text(exercise.name + if (exercise.archived) " · archived" else "")
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        FluidTextButton(onClick = { exerciseDraft = ExerciseDraft(exercise, category.id) }) { Text("Edit") }
+                                        FluidTextButton(onClick = { scope.launch { repository.setExerciseArchived(exercise, !exercise.archived) } }) {
+                                            Text(if (exercise.archived) "Restore" else "Archive")
+                                        }
+                                    }
                                 }
                             }
                         }

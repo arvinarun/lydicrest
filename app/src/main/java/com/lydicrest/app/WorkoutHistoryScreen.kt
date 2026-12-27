@@ -55,8 +55,7 @@ fun WorkoutHistoryScreen(
 ) {
     val context = LocalContext.current
     val isDebugBuild = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-    val workouts by remember(database) { database.dao().observeFinishedWorkouts() }
-        .collectAsState(initial = emptyList())
+    val workouts by LocalTabData.current.history.collectAsState()
     val repository = remember(database) { WorkoutRepository(database) }
     val demoRepository = remember(database) { DemoHistoryRepository(database) }
     val scope = rememberCoroutineScope()
@@ -99,13 +98,21 @@ fun WorkoutHistoryScreen(
         }
         if (workouts.isEmpty()) item { EmptyNote("Your training log is empty", "Finish a workout to see its sets, duration and records.") }
         items(workouts, key = { it.id }) { workout ->
-            Panel(modifier = Modifier.fillMaxWidth().clickable { onOpen(workout.id) }) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(dateLabel(workout.startedAtEpochMs), style = MaterialTheme.typography.titleMedium)
+            LedgerRow(modifier = Modifier.fillMaxWidth().clickable { onOpen(workout.id) }) {
+                Column(modifier = Modifier.padding(vertical = 12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(dateLabel(workout.startedAtEpochMs), style = MaterialTheme.typography.titleMedium)
+                        Text(formatDuration(workout.elapsedBeforeRunMs), color = Latte)
+                    }
                     if (DemoHistoryRepository.isSample(workout.id)) Text("Sample workout",
                         color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                    Text("${formatDuration(workout.elapsedBeforeRunMs)}   ·   View summary  →", color = Mist)
-                    FluidTextButton(onClick = { deleteId = workout.id }) { Text("Delete workout", color = MaterialTheme.colorScheme.error) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("View summary  →", color = Mist, style = MaterialTheme.typography.bodySmall)
+                        FluidTextButton(onClick = { deleteId = workout.id }) {
+                            Text("Delete workout", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }
@@ -232,8 +239,8 @@ fun WorkoutDetailScreen(
             }
         }
         items(exercises, key = { it.id }) { exercise ->
-            Panel(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LedgerRow(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(exercise.exerciseNameSnapshot, color = Amber, style = MaterialTheme.typography.titleMedium)
                     val exerciseSets = sets.filter { it.workoutExerciseId == exercise.id }
                     if (exerciseSets.isEmpty()) Text("No sets logged")

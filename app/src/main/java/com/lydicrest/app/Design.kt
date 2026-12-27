@@ -20,10 +20,10 @@ import androidx.compose.ui.unit.sp
 
 import kotlin.math.*
 
-internal val Amber = Color(0xFFF3B87B)
+internal val Amber = Color(0xFFE4B88C)
 internal val Latte = Color(0xFFE8CDB1)
 internal val Mist = Color(0xFFC9BEB6)
-internal val Ink = Color(0xFF100F10)
+internal val Ink = Color(0xFF131416)
 internal val Cream = Color(0xFFFFF5E9)
 internal val palette = darkColorScheme(
     primary = Amber, onPrimary = Color(0xFF271608), primaryContainer = Color(0xFF58351F),
@@ -32,12 +32,12 @@ internal val palette = darkColorScheme(
     tertiary = Color(0xFFE49E73), onTertiary = Ink,
     tertiaryContainer = Color(0xFF482C23), onTertiaryContainer = Cream,
     background = Ink, onBackground = Cream,
-    surface = Color(0xFF1B1919), surfaceVariant = Color(0xFF443C39),
+    surface = Color(0xFF1B1C1F), surfaceVariant = Color(0xFF39393B),
     onSurface = Cream, onSurfaceVariant = Mist,
     surfaceContainerLowest = Ink, surfaceContainerLow = Color(0xFF211F20),
-    surfaceContainer = Color(0xFF282425), surfaceContainerHigh = Color(0xFF302B2A),
+    surfaceContainer = Color(0xFF262629), surfaceContainerHigh = Color(0xFF302B2A),
     surfaceContainerHighest = Color(0xFF393332), surfaceTint = Amber,
-    outline = Color(0xFF9C8F84), outlineVariant = Color(0xFF574B43),
+    outline = Color(0xFF9C8F84), outlineVariant = Color(0xFF39383A),
     inverseSurface = Cream, inverseOnSurface = Ink, inversePrimary = Color(0xFF79431C)
 )
 private val base = Typography()
@@ -65,11 +65,18 @@ internal val forms = Shapes(
 
 @Composable
 internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
-    Column(modifier.fillMaxWidth().clip(shape)
-        .background(Brush.linearGradient(listOf(Color(0xCE302B29), Color(0xE91C1B1D))))
-        .border(1.dp, Brush.linearGradient(listOf(Color(0x21FFE0C3), Color(0x0AFFFFFF))), shape),
-        content = content)
+    Column(modifier.fillMaxWidth().background(
+        Brush.verticalGradient(listOf(Color(0x902B2B2F), Color(0x52232326))),
+        RoundedCornerShape(24.dp)
+    ), content = content)
+}
+
+@Composable
+internal fun LedgerRow(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth()) {
+        HorizontalDivider(color = Cream.copy(alpha = .095f))
+        content()
+    }
 }
 
 @Composable
@@ -80,7 +87,7 @@ internal fun Caption(label: String) {
 
 @Composable
 internal fun Heading(title: String, section: String, back: (() -> Unit)? = null) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.padding(top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         if (back != null) FluidTextButton(onClick = back) { Text("←  Back") }
         Caption(section)
         Text(title, style = MaterialTheme.typography.headlineMedium)
@@ -110,7 +117,7 @@ internal enum class Page(val title: String) {
 internal fun WeekDial(done: Int, goal: Int) {
     val fraction by animateFloatAsState(if (goal > 0) done.toFloat() / goal else 0f, tween(285, easing = glide), label = "Sets")
     Box(Modifier.size(106.dp).clip(RoundedCornerShape(50))
-        .background(Brush.radialGradient(listOf(Color(0xE7201D1D), Color(0xBB211815)))),
+        .background(Brush.radialGradient(listOf(Color(0x30201D1D), Color(0x00211815)))),
         contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2

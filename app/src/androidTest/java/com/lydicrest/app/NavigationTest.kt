@@ -40,7 +40,7 @@ class NavigationTest {
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text))
     }
 
-    @Test fun anotherTabAcceptsTouchDuringTheFade() {
+    @Test fun anotherTabAcceptsTouchWhileTheIndicatorMoves() {
         ui.mainClock.autoAdvance = false
         try {
             ui.onNodeWithText("Progress").performTouchInput { click() }
@@ -53,6 +53,15 @@ class NavigationTest {
             ui.mainClock.autoAdvance = true
         }
         awaitText("Your training log is empty")
+    }
+
+    @Test fun homeRetainsExpandedTargetsAcrossTabChanges() {
+        scrollTo("Chest")
+        tap("Chest")
+        scrollTo("Weighted dips")
+        tap("History")
+        tap("Home")
+        scrollTo("Weighted dips")
     }
 
     @Test fun navigationAndSettings() {
