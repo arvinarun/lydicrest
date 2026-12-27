@@ -12,7 +12,8 @@ Updated: 2026-12-27
 
 ## Verification
 
-- Source and catalog structure checked locally.
+- Source and catalog structure checked locally. Catalog invariants now have a unit test (pending execution).
+- The first GitHub build failed during SDK setup because the workflow requested the obsolete `tools` package. That request has been removed locally; the corrected workflow has not run yet.
 - Android build and device test pending: this machine has no Android Studio, Android SDK, JDK 17, or Gradle installation, and network access is restricted.
 
 ## Next tasks
