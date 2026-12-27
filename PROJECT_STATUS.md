@@ -11,6 +11,7 @@ Updated: 2026-12-27
 - Added a library screen with category and group weekly progress, including totals above 100%.
 - Added muscle group selection in chosen order, an active workout screen, exercise selection, per-set measurement formats, and immediate Room writes for session changes.
 - Added pause, resume, finish, and timestamp-based timer restoration. Draft sets remain incomplete until the required values are entered.
+- Added previous set comparison, a subtle last-picked hint for alternatives, and read-only workout history and detail screens (local changes pending CI).
 
 ## Repository handoff
 
@@ -19,15 +20,14 @@ Updated: 2026-12-27
 
 ## Verification
 
-- Source and catalog structure checked locally. Unit tests cover catalog totals, timer math, set completeness, and local Monday week boundaries (pending execution).
-- The second GitHub build reached compilation but stopped on dependency metadata: Compose 1.12 requires Android API 37 and AGP 9. Compose is now pinned to the stable 1.10 BOM for the current API 36/AGP 8 build. This change has not run in CI yet.
-- Android build and device test pending: this machine has no Android Studio, Android SDK, JDK 17, or Gradle installation, and network access is restricted.
+- GitHub Actions passed unit tests and built a debug APK from commit `9227205`. Newer local history changes have not run in CI yet.
+- Device install and behavior test pending. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
 
 ## Next tasks
 
-1. Run CI on the current local commit, resolve any compiler or test failures, and verify an APK on a device.
-2. Add previous performance, the subtle last-picked marker, and a completed workout summary.
-3. Add history, completed workout editing, bodyweight, and library/category editing.
+1. Run CI on the new local history commit and verify an APK on a device.
+2. Add weekly before/after progress and personal records to the completed workout summary.
+3. Add completed workout editing, bodyweight, and library/category editing.
 4. Add backup/restore and CSV/XLSX export, then upgrade-test with existing workout history.
 
 ## Technical decisions
@@ -41,7 +41,7 @@ Updated: 2026-12-27
 
 ## Known limitations
 
-- The exercise library is read-only. Completed workout history, editing, and summaries are still pending.
+- The exercise library is read-only. Workout history and the basic summary are read-only; completed workout editing, before/after weekly progress, and personal records are pending.
 - App/device restart recovery and current screen flows need device testing.
-- The project has not been compiled or installed.
-- Gradle wrapper generation and Android build require a machine with the Android toolchain.
+- The current local history changes have not been compiled; the earlier debug APK has not been installed.
+- Local Gradle wrapper generation and Android builds require a machine with the Android toolchain; CI can build without a wrapper.

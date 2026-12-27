@@ -45,6 +45,12 @@ interface LydicrestDao {
     @Query("SELECT * FROM workouts WHERE id = :id LIMIT 1")
     suspend fun getWorkout(id: String): Workout?
 
+    @Query("SELECT * FROM workouts WHERE id = :id LIMIT 1")
+    fun observeWorkout(id: String): Flow<Workout?>
+
+    @Query("SELECT * FROM workouts WHERE finishedAtEpochMs IS NOT NULL ORDER BY finishedAtEpochMs DESC")
+    fun observeFinishedWorkouts(): Flow<List<Workout>>
+
     @Query("SELECT * FROM workout_groups WHERE workoutId = :workoutId ORDER BY sortOrder")
     fun observeWorkoutGroups(workoutId: String): Flow<List<WorkoutGroup>>
 
@@ -53,6 +59,12 @@ interface LydicrestDao {
 
     @Query("SELECT logged_sets.* FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id WHERE workout_exercises.workoutId = :workoutId ORDER BY workout_exercises.sortOrder, logged_sets.sortOrder")
     fun observeLoggedSets(workoutId: String): Flow<List<LoggedSet>>
+
+    @Query("SELECT workout_exercises.categoryIdSnapshot AS categoryId, workout_exercises.exerciseIdSnapshot AS exerciseId FROM workout_exercises INNER JOIN workouts ON workout_exercises.workoutId = workouts.id WHERE workout_exercises.workoutId != :currentWorkoutId ORDER BY workouts.startedAtEpochMs DESC, workout_exercises.sortOrder DESC")
+    fun observePriorChoices(currentWorkoutId: String): Flow<List<PriorChoice>>
+
+    @Query("SELECT logged_sets.* FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id WHERE workout_exercises.exerciseIdSnapshot = :exerciseId AND workout_exercises.workoutId != :currentWorkoutId AND logged_sets.completedAtEpochMs > 0 ORDER BY logged_sets.completedAtEpochMs DESC, logged_sets.sortOrder DESC LIMIT 1")
+    fun observePreviousSet(exerciseId: String, currentWorkoutId: String): Flow<LoggedSet?>
 
     @Query("SELECT * FROM exercises WHERE id = :id LIMIT 1")
     suspend fun getExercise(id: String): Exercise?
@@ -92,6 +104,8 @@ interface LydicrestDao {
 }
 
 data class WeeklyCategoryCount(val categoryId: String, val completedSets: Int)
+
+data class PriorChoice(val categoryId: String, val exerciseId: String)
 
 @Database(
     entities = [

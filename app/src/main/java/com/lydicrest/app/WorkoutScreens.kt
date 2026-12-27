@@ -38,6 +38,7 @@ import com.lydicrest.app.data.TargetCategory
 import com.lydicrest.app.data.Workout
 import com.lydicrest.app.data.WorkoutExercise
 import com.lydicrest.app.data.WorkoutRepository
+import com.lydicrest.app.data.description
 import com.lydicrest.app.data.elapsedAt
 import com.lydicrest.app.data.hasRequiredValues
 import kotlinx.coroutines.delay
@@ -105,6 +106,7 @@ fun ActiveWorkoutScreen(
     categories: List<TargetCategory>,
     exercises: List<Exercise>,
     weeklyCounts: Map<String, Int>,
+    onFinished: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dao = database.dao()
@@ -114,6 +116,10 @@ fun ActiveWorkoutScreen(
         .collectAsState(initial = emptyList())
     val loggedSets by remember(workout.id) { dao.observeLoggedSets(workout.id) }
         .collectAsState(initial = emptyList())
+    val priorChoices by remember(workout.id) { dao.observePriorChoices(workout.id) }
+        .collectAsState(initial = emptyList())
+    val lastPickedByCategory = priorChoices.distinctBy { it.categoryId }
+        .associate { it.categoryId to it.exerciseId }
     val scope = rememberCoroutineScope()
     var now by remember(workout.id) { mutableLongStateOf(System.currentTimeMillis()) }
     var addForGroup by remember { mutableStateOf<String?>(null) }
@@ -174,6 +180,7 @@ fun ActiveWorkoutScreen(
                     sets = loggedSets.filter { it.workoutExerciseId == item.id },
                     defaultMeasurement = exercises.firstOrNull { it.id == item.exerciseIdSnapshot }?.defaultMeasurement
                         ?: "WEIGHT_REPS",
+                    database = database,
                     repository = repository,
                 )
             }
@@ -198,7 +205,14 @@ fun ActiveWorkoutScreen(
                             TextButton(onClick = {
                                 addForGroup = null
                                 scope.launch { repository.addExercise(workout.id, exercise.id) }
-                            }) { Text(exercise.name) }
+                            }) {
+                                Column {
+                                    Text(exercise.name)
+                                    if (lastPickedByCategory[category.id] == exercise.id) {
+                                        Text("Picked last time", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -215,7 +229,10 @@ fun ActiveWorkoutScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmFinish = false
-                    scope.launch { repository.finishWorkout(workout.id) }
+                    scope.launch {
+                        repository.finishWorkout(workout.id)
+                        onFinished(workout.id)
+                    }
                 }) { Text("Finish") }
             },
             dismissButton = { TextButton(onClick = { confirmFinish = false }) { Text("Keep training") } },
@@ -228,13 +245,18 @@ private fun WorkoutExerciseCard(
     item: WorkoutExercise,
     sets: List<LoggedSet>,
     defaultMeasurement: String,
+    database: AppDatabase,
     repository: WorkoutRepository,
 ) {
     val scope = rememberCoroutineScope()
+    val previousSet by remember(item.exerciseIdSnapshot, item.workoutId) {
+        database.dao().observePreviousSet(item.exerciseIdSnapshot, item.workoutId)
+    }.collectAsState(initial = null)
     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(item.exerciseNameSnapshot, style = MaterialTheme.typography.titleMedium)
             Text(item.categoryNameSnapshot, style = MaterialTheme.typography.bodySmall)
+            previousSet?.let { Text("Previous: ${it.description()}", style = MaterialTheme.typography.bodySmall) }
             sets.forEachIndexed { index, set ->
                 SetEditor(index + 1, set, repository)
             }
@@ -250,7 +272,7 @@ private fun WorkoutExerciseCard(
     }
 }
 
-private fun formatDuration(elapsedMs: Long): String {
+fun formatDuration(elapsedMs: Long): String {
     val seconds = elapsedMs / 1000
     val hours = seconds / 3600
     val minutes = (seconds % 3600) / 60

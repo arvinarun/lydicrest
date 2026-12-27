@@ -77,6 +77,8 @@ private fun LydicrestScreen(database: AppDatabase) {
     val repository = remember(database) { WorkoutRepository(database) }
     val scope = rememberCoroutineScope()
     var selecting by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var selectedWorkoutId by remember { mutableStateOf<String?>(null) }
 
     MaterialTheme(colorScheme = LydicrestColors) {
         Scaffold { padding ->
@@ -89,6 +91,22 @@ private fun LydicrestScreen(database: AppDatabase) {
                     categories = categories,
                     exercises = exercises,
                     weeklyCounts = counts,
+                    onFinished = { id ->
+                        selectedWorkoutId = id
+                        showHistory = true
+                    },
+                    modifier = Modifier.padding(padding),
+                )
+                selectedWorkoutId != null -> WorkoutDetailScreen(
+                    workoutId = selectedWorkoutId!!,
+                    database = database,
+                    onBack = { selectedWorkoutId = null },
+                    modifier = Modifier.padding(padding),
+                )
+                showHistory -> WorkoutHistoryScreen(
+                    database = database,
+                    onBack = { showHistory = false },
+                    onOpen = { selectedWorkoutId = it },
                     modifier = Modifier.padding(padding),
                 )
                 selecting -> GroupSelectionScreen(
@@ -115,6 +133,9 @@ private fun LydicrestScreen(database: AppDatabase) {
                             Text("Exercise library", color = MaterialTheme.colorScheme.primary)
                             Button(onClick = { selecting = true }, modifier = Modifier.padding(top = 16.dp)) {
                                 Text("Start workout")
+                            }
+                            Button(onClick = { showHistory = true }, modifier = Modifier.padding(top = 8.dp)) {
+                                Text("History")
                             }
                         }
                     }
