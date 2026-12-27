@@ -12,6 +12,7 @@ Updated: 2026-12-27
 - Added muscle group selection in chosen order, an active workout screen, exercise selection, per-set measurement formats, and immediate Room writes for session changes.
 - Added pause, resume, finish, and timestamp-based timer restoration. Draft sets remain incomplete until the required values are entered.
 - Added previous set comparison, a subtle last-picked hint for alternatives, and read-only workout history and detail screens (local changes pending CI).
+- Added dated bodyweight entries and an exercise library editor for categories, weekly targets, alternatives, measurement defaults, group reassignment, and archive/restore (local changes pending CI).
 
 ## Repository handoff
 
@@ -20,15 +21,15 @@ Updated: 2026-12-27
 
 ## Verification
 
-- GitHub Actions passed unit tests and built a debug APK from commit `9227205`. Newer local history changes have not run in CI yet.
+- GitHub Actions passed unit tests and built debug APKs from commits `9227205` and `7220b82`. The newest local bodyweight/library changes have not run in CI yet.
 - Device install and behavior test pending. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
 
 ## Next tasks
 
-1. Run CI on the new local history commit and verify an APK on a device.
+1. Run CI on the newest local commit and verify an APK on a device.
 2. Add weekly before/after progress and personal records to the completed workout summary.
-3. Add completed workout editing, bodyweight, and library/category editing.
-4. Add backup/restore and CSV/XLSX export, then upgrade-test with existing workout history.
+3. Add completed workout editing and a configurable weight unit.
+4. Add backup/restore and CSV/XLSX export. Establish stable signing, then upgrade-test with existing workout history.
 
 ## Technical decisions
 
@@ -38,10 +39,12 @@ Updated: 2026-12-27
 - Timer rows store accumulated elapsed time and a running start timestamp; an active workout is restored from Room after app/process restart.
 - Incomplete set drafts use a zero completion timestamp. A set receives its timestamp when all fields required by its measurement type are valid.
 - Week boundaries use the device's local Monday-to-Sunday calendar; counts use set completion timestamps.
+- Library entries are archived instead of physically deleted. Workout exercise rows keep name/category/group snapshots.
 
 ## Known limitations
 
-- The exercise library is read-only. Workout history and the basic summary are read-only; completed workout editing, before/after weekly progress, and personal records are pending.
+- Workout history and the basic summary are read-only; completed workout editing, before/after weekly progress, and personal records are pending.
 - App/device restart recovery and current screen flows need device testing.
-- The current local history changes have not been compiled; the earlier debug APK has not been installed.
+- The current local bodyweight and library changes have not been compiled; the earlier debug APKs have not been installed.
 - Local Gradle wrapper generation and Android builds require a machine with the Android toolchain; CI can build without a wrapper.
+- CI's default debug signing key changes between runners; do not rely on these APKs for in-place updates until stable signing is configured.

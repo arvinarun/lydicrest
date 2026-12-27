@@ -1,6 +1,6 @@
 # Lydicrest
 
-Lydicrest is a local-first Android workout tracker. The current development build contains the agreed 111-set exercise catalog, workout selection, a persistent active session, per-set entry, a pauseable timer, and weekly progress. History editing, exports, and backup are still being built.
+Lydicrest is a local-first Android workout tracker. The current source contains the agreed 111-set exercise catalog, workout selection, a persistent active session, per-set entry, a pauseable timer, weekly progress, workout history, bodyweight entries, and an editable exercise library. Completed workout editing, exports, and backup are still being built.
 
 ## Open and build
 
@@ -9,7 +9,9 @@ Lydicrest is a local-first Android workout tracker. The current development buil
 3. Let Android Studio sync the Gradle files. If prompted, generate a Gradle wrapper using Gradle 8.13.
 4. Build and run the `app` module on Android 8.0 (API 26) or newer.
 
-The project currently has no Gradle wrapper because the development environment did not have Gradle or network access to generate one. GitHub Actions built the first debug APK from commit `9227205`; it has not yet been installed and tested on a device.
+The project currently has no Gradle wrapper because the development environment did not have Gradle or network access to generate one. GitHub Actions built debug APKs from commits `9227205` and `7220b82`; the latest local features have not yet been compiled or tested on a device.
+
+GitHub's runner generated debug signing key is temporary. These APKs are suitable for early smoke tests but are not yet safe for upgrade testing with data you need to keep. Stable signing must be configured before relying on in-place updates.
 
 GitHub Actions runs a debug build with Gradle 8.13 and uploads the APK as a workflow artifact after each push to `main`.
 
@@ -18,7 +20,7 @@ GitHub Actions runs a debug build with Gradle 8.13 and uploads the APK as a work
 - Application ID: `com.lydicrest.app`. Keep it stable for updates.
 - Database: `lydicrest.db`, Room schema version 1. Never use destructive migration on user data.
 - Seed IDs are stable. Exercise names in workout records are snapshots so library edits can preserve history.
-- Set entry defaults to kg where weight is used; pin and machine values remain separate from kg. A unit preference is still to be added.
+- Set entry and bodyweight default to kg where weight is used; pin and machine values remain separate from kg. A unit preference is still to be added.
 - Core app code does not request internet access.
 
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for current progress and next steps. The original personal handover is kept outside this public repository.

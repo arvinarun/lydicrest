@@ -21,8 +21,14 @@ interface LydicrestDao {
     @Query("SELECT * FROM target_categories WHERE archived = 0 ORDER BY muscleGroupId, sortOrder")
     fun observeCategories(): Flow<List<TargetCategory>>
 
+    @Query("SELECT * FROM target_categories ORDER BY muscleGroupId, sortOrder")
+    fun observeAllCategories(): Flow<List<TargetCategory>>
+
     @Query("SELECT * FROM exercises WHERE archived = 0 ORDER BY categoryId, sortOrder")
     fun observeExercises(): Flow<List<Exercise>>
+
+    @Query("SELECT * FROM exercises ORDER BY categoryId, sortOrder")
+    fun observeAllExercises(): Flow<List<Exercise>>
 
     @Query("SELECT COUNT(*) FROM muscle_groups")
     suspend fun muscleGroupCount(): Int
@@ -35,6 +41,17 @@ interface LydicrestDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertExercises(items: List<Exercise>)
+
+    @Insert suspend fun insertCategory(item: TargetCategory)
+    @Insert suspend fun insertExercise(item: Exercise)
+    @Update suspend fun updateCategory(item: TargetCategory)
+    @Update suspend fun updateExercise(item: Exercise)
+
+    @Query("SELECT MAX(sortOrder) FROM target_categories WHERE muscleGroupId = :groupId")
+    suspend fun maxCategoryOrder(groupId: String): Int?
+
+    @Query("SELECT MAX(sortOrder) FROM exercises WHERE categoryId = :categoryId")
+    suspend fun maxLibraryExerciseOrder(categoryId: String): Int?
 
     @Query("SELECT * FROM workouts WHERE finishedAtEpochMs IS NULL ORDER BY startedAtEpochMs DESC LIMIT 1")
     fun observeActiveWorkout(): Flow<Workout?>
@@ -50,6 +67,9 @@ interface LydicrestDao {
 
     @Query("SELECT * FROM workouts WHERE finishedAtEpochMs IS NOT NULL ORDER BY finishedAtEpochMs DESC")
     fun observeFinishedWorkouts(): Flow<List<Workout>>
+
+    @Query("SELECT * FROM bodyweight_entries ORDER BY recordedAtEpochMs DESC")
+    fun observeBodyweightEntries(): Flow<List<BodyweightEntry>>
 
     @Query("SELECT * FROM workout_groups WHERE workoutId = :workoutId ORDER BY sortOrder")
     fun observeWorkoutGroups(workoutId: String): Flow<List<WorkoutGroup>>
@@ -97,6 +117,7 @@ interface LydicrestDao {
     @Insert suspend fun insertWorkoutGroups(items: List<WorkoutGroup>)
     @Insert suspend fun insertWorkoutExercise(item: WorkoutExercise)
     @Insert suspend fun insertLoggedSet(item: LoggedSet)
+    @Insert suspend fun insertBodyweightEntry(item: BodyweightEntry)
     @Update suspend fun updateWorkout(item: Workout)
     @Update suspend fun updateLoggedSet(item: LoggedSet)
     @Delete suspend fun deleteWorkoutExercise(item: WorkoutExercise)

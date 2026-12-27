@@ -24,7 +24,7 @@ import com.lydicrest.app.data.LoggedSet
 import com.lydicrest.app.data.WorkoutRepository
 import kotlinx.coroutines.launch
 
-private val measurementTypes = listOf(
+internal val measurementTypes = listOf(
     "WEIGHT_REPS" to "Weight + reps",
     "ADDED_WEIGHT_REPS" to "Added weight + reps",
     "WEIGHT_TIME" to "Weight + time",

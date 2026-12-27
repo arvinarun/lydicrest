@@ -78,6 +78,8 @@ private fun LydicrestScreen(database: AppDatabase) {
     val scope = rememberCoroutineScope()
     var selecting by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var showBodyweight by remember { mutableStateOf(false) }
+    var showLibraryManager by remember { mutableStateOf(false) }
     var selectedWorkoutId by remember { mutableStateOf<String?>(null) }
 
     MaterialTheme(colorScheme = LydicrestColors) {
@@ -109,6 +111,17 @@ private fun LydicrestScreen(database: AppDatabase) {
                     onOpen = { selectedWorkoutId = it },
                     modifier = Modifier.padding(padding),
                 )
+                showBodyweight -> BodyweightScreen(
+                    database = database,
+                    onBack = { showBodyweight = false },
+                    modifier = Modifier.padding(padding),
+                )
+                showLibraryManager -> LibraryManagerScreen(
+                    database = database,
+                    groups = groups,
+                    onBack = { showLibraryManager = false },
+                    modifier = Modifier.padding(padding),
+                )
                 selecting -> GroupSelectionScreen(
                     groups = groups,
                     categories = categories,
@@ -136,6 +149,12 @@ private fun LydicrestScreen(database: AppDatabase) {
                             }
                             Button(onClick = { showHistory = true }, modifier = Modifier.padding(top = 8.dp)) {
                                 Text("History")
+                            }
+                            Button(onClick = { showBodyweight = true }, modifier = Modifier.padding(top = 8.dp)) {
+                                Text("Bodyweight")
+                            }
+                            Button(onClick = { showLibraryManager = true }, modifier = Modifier.padding(top = 8.dp)) {
+                                Text("Edit library")
                             }
                         }
                     }
