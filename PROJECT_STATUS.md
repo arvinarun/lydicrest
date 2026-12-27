@@ -15,7 +15,7 @@ Updated: 2026-12-27
 - Added dated bodyweight entries and an exercise library editor for categories, weekly targets, alternatives, measurement defaults, group reassignment, and archive/restore.
 - Added local CSV exports for workouts and bodyweight, plus full JSON backup and atomic replace restore through Android's document picker (pending CI and device testing).
 - Added an Excel workbook export with Workouts, Sets, Bodyweight, and Targets sheets; completed workout editing; before/after weekly progress in the workout summary; and an adaptive app icon (pending CI and device testing).
-- Added exercise performance history, best logged sets per compatible measurement, simple personal records in workout summaries, and current month workout/set totals (pending CI and device testing).
+- Added exercise performance history, best logged sets per compatible measurement, simple personal records in workout summaries, and selectable month workout/set totals (pending CI and device testing).
 - Added kg/lb selection for weight and bodyweight entries, with conversion of an entered value when toggled (pending CI and device testing).
 
 ## Repository handoff
@@ -49,7 +49,7 @@ Updated: 2026-12-27
 
 ## Known limitations
 
-- Progress statistics currently show the current month only; prior months need navigation or a history view.
+- Monthly totals can be browsed month by month; a longer trend visualization is not yet included.
 - Personal records use best logged values within compatible measurement formats. Weighted sets compare load first, then reps or time, without estimated strength calculations.
 - App/device restart recovery and current screen flows need device testing.
 - The newest progress and weight-unit changes have not been compiled. The user reported that an earlier APK did not run; the failure mode is being investigated.

@@ -3,6 +3,7 @@ package com.lydicrest.app
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -43,14 +44,19 @@ fun ProgressScreen(
     val exercises by remember(database) { dao.observeAllExercises() }.collectAsState(initial = emptyList())
     val performance by remember(database) { dao.observePerformance() }.collectAsState(initial = emptyList())
     val finishedWorkouts by remember(database) { dao.observeFinishedWorkouts() }.collectAsState(initial = emptyList())
+    var monthOffset by remember { mutableStateOf(0) }
     val week = remember(nowEpochMs) { trainingWeek(Instant.ofEpochMilli(nowEpochMs), ZoneId.systemDefault()) }
-    val month = remember(nowEpochMs) { trainingMonth(Instant.ofEpochMilli(nowEpochMs), ZoneId.systemDefault()) }
+    val monthInstant = remember(nowEpochMs, monthOffset) {
+        Instant.ofEpochMilli(nowEpochMs).atZone(ZoneId.systemDefault()).plusMonths(monthOffset.toLong()).toInstant()
+    }
+    val month = remember(monthInstant) { trainingMonth(monthInstant, ZoneId.systemDefault()) }
     val weeklyCounts by remember(database, week) { dao.observeWeeklyCategoryCounts(week.startEpochMs, week.endEpochMs) }
         .collectAsState(initial = emptyList())
     val monthlyCounts by remember(database, month) { dao.observeWeeklyCategoryCounts(month.startEpochMs, month.endEpochMs) }
         .collectAsState(initial = emptyList())
     var selectedExerciseId by remember { mutableStateOf<String?>(null) }
     val weeklyByCategory = weeklyCounts.associate { it.categoryId to it.completedSets }
+    val monthlyByCategory = monthlyCounts.associate { it.categoryId to it.completedSets }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -92,7 +98,13 @@ fun ProgressScreen(
                     Text("Progress", style = MaterialTheme.typography.headlineMedium)
                     TextButton(onClick = onBack) { Text("Back") }
                     val monthlyWorkouts = finishedWorkouts.filter { it.startedAtEpochMs >= month.startEpochMs && it.startedAtEpochMs < month.endEpochMs }
-                    Text("This month · ${monthlyCounts.sumOf { it.completedSets }} sets · ${monthlyWorkouts.size} workouts")
+                    Row {
+                        TextButton(onClick = { monthOffset-- }) { Text("Previous") }
+                        TextButton(onClick = { monthOffset++ }, enabled = monthOffset < 0) { Text("Next") }
+                    }
+                    Text(DateTimeFormatter.ofPattern("MMMM yyyy").format(monthInstant.atZone(ZoneId.systemDefault())),
+                        style = MaterialTheme.typography.titleMedium)
+                    Text("${monthlyCounts.sumOf { it.completedSets }} sets · ${monthlyWorkouts.size} workouts")
                     Text("Workout time · ${formatDuration(monthlyWorkouts.sumOf { it.elapsedBeforeRunMs })}")
                 }
             }
@@ -106,6 +118,7 @@ fun ProgressScreen(
                                 targets.sumOf { weeklyByCategory[it.id] ?: 0 },
                                 targets.sumOf { it.weeklyMinimum },
                             )
+                            Text("Selected month · ${targets.sumOf { monthlyByCategory[it.id] ?: 0 }} sets")
                             categories.filter { it.muscleGroupId == group.id }.forEach { target ->
                                 exercises.filter { it.categoryId == target.id }.forEach { exercise ->
                                     TextButton(onClick = { selectedExerciseId = exercise.id }) { Text(exercise.name) }
