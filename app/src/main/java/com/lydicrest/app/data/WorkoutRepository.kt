@@ -52,7 +52,6 @@ class WorkoutRepository(private val database: AppDatabase) {
 
     suspend fun addExercise(workoutId: String, exerciseId: String) = database.withTransaction {
         val workout = dao.getWorkout(workoutId) ?: return@withTransaction
-        if (workout.finishedAtEpochMs != null) return@withTransaction
         val exercise = dao.getExercise(exerciseId) ?: return@withTransaction
         val category = dao.getCategory(exercise.categoryId) ?: return@withTransaction
         val group = dao.getMuscleGroup(category.muscleGroupId) ?: return@withTransaction
@@ -72,13 +71,11 @@ class WorkoutRepository(private val database: AppDatabase) {
         ))
     }
 
-    suspend fun removeExercise(item: WorkoutExercise) = database.withTransaction {
-        if (dao.getWorkout(item.workoutId)?.finishedAtEpochMs == null) dao.deleteWorkoutExercise(item)
-    }
+    suspend fun removeExercise(item: WorkoutExercise) = dao.deleteWorkoutExercise(item)
 
     suspend fun addSet(workoutExerciseId: String, type: String) = database.withTransaction {
         val parent = dao.getWorkoutExercise(workoutExerciseId) ?: return@withTransaction
-        if (dao.getWorkout(parent.workoutId)?.finishedAtEpochMs != null) return@withTransaction
+        if (dao.getWorkout(parent.workoutId) == null) return@withTransaction
         dao.insertLoggedSet(LoggedSet(
             id = UUID.randomUUID().toString(),
             workoutExerciseId = workoutExerciseId,
@@ -87,10 +84,7 @@ class WorkoutRepository(private val database: AppDatabase) {
         ))
     }
 
-    suspend fun removeSet(item: LoggedSet) = database.withTransaction {
-        val parent = dao.getWorkoutExercise(item.workoutExerciseId) ?: return@withTransaction
-        if (dao.getWorkout(parent.workoutId)?.finishedAtEpochMs == null) dao.deleteLoggedSet(item)
-    }
+    suspend fun removeSet(item: LoggedSet) = dao.deleteLoggedSet(item)
 
     suspend fun changeSetType(id: String, type: String) = mutateSet(id) {
         it.copy(
@@ -120,10 +114,10 @@ class WorkoutRepository(private val database: AppDatabase) {
 
     private suspend fun mutateSet(id: String, change: (LoggedSet) -> LoggedSet) = database.withTransaction {
         val original = dao.getLoggedSet(id) ?: return@withTransaction
+        val parent = dao.getWorkoutExercise(original.workoutExerciseId) ?: return@withTransaction
+        val workout = dao.getWorkout(parent.workoutId) ?: return@withTransaction
         val changed = change(original)
-        val completedAt = if (changed.hasRequiredValues()) {
-            original.completedAtEpochMs.takeIf { it > 0 } ?: System.currentTimeMillis()
-        } else 0
+        val completedAt = completedAtAfterEdit(original, changed, workout, System.currentTimeMillis())
         dao.updateLoggedSet(changed.copy(completedAtEpochMs = completedAt))
     }
 }
@@ -140,3 +134,7 @@ fun LoggedSet.hasRequiredValues(): Boolean = when (measurementType) {
     "TIME_ONLY" -> durationSeconds != null && durationSeconds > 0
     else -> false
 }
+
+fun completedAtAfterEdit(original: LoggedSet, changed: LoggedSet, workout: Workout, nowEpochMs: Long): Long =
+    if (!changed.hasRequiredValues()) 0
+    else original.completedAtEpochMs.takeIf { it > 0 } ?: workout.finishedAtEpochMs ?: nowEpochMs

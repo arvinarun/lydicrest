@@ -103,6 +103,9 @@ private fun LydicrestScreen(database: AppDatabase) {
                 selectedWorkoutId != null -> WorkoutDetailScreen(
                     workoutId = selectedWorkoutId!!,
                     database = database,
+                    groups = groups,
+                    categories = categories,
+                    catalogExercises = exercises,
                     onBack = { selectedWorkoutId = null },
                     modifier = Modifier.padding(padding),
                 )

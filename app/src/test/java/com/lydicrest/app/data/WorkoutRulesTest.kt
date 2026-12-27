@@ -26,4 +26,13 @@ class WorkoutRulesTest {
         assertTrue(blank.copy(measurementType = "PIN_TIME", machineLabel = "Level", machineValue = "7", durationSeconds = 30).hasRequiredValues())
         assertFalse(blank.copy(measurementType = "TIME_ONLY", durationSeconds = 0).hasRequiredValues())
     }
+
+    @Test fun editingOldWorkoutKeepsSetInOriginalWeek() {
+        val finished = Workout("w", 1_000, finishedAtEpochMs = 5_000, timerRunning = false)
+        val draft = LoggedSet("s", "e", 0, "REPS_ONLY")
+        val completed = draft.copy(reps = 10)
+        assertEquals(5_000L, completedAtAfterEdit(draft, completed, finished, 900_000))
+        assertEquals(4_000L, completedAtAfterEdit(completed.copy(completedAtEpochMs = 4_000), completed, finished, 900_000))
+        assertEquals(0L, completedAtAfterEdit(completed, draft, finished, 900_000))
+    }
 }

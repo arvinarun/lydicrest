@@ -107,6 +107,7 @@ fun ActiveWorkoutScreen(
     exercises: List<Exercise>,
     weeklyCounts: Map<String, Int>,
     onFinished: (String) -> Unit,
+    editingCompleted: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val dao = database.dao()
@@ -116,7 +117,7 @@ fun ActiveWorkoutScreen(
         .collectAsState(initial = emptyList())
     val loggedSets by remember(workout.id) { dao.observeLoggedSets(workout.id) }
         .collectAsState(initial = emptyList())
-    val priorChoices by remember(workout.id) { dao.observePriorChoices(workout.id) }
+    val priorChoices by remember(workout.id) { dao.observePriorChoices(workout.startedAtEpochMs) }
         .collectAsState(initial = emptyList())
     val lastPickedByCategory = priorChoices.distinctBy { it.categoryId }
         .associate { it.categoryId to it.exerciseId }
@@ -142,16 +143,20 @@ fun ActiveWorkoutScreen(
     ) {
         item {
             Column(modifier = Modifier.padding(20.dp)) {
-                Text("Active workout", style = MaterialTheme.typography.headlineMedium)
+                Text(if (editingCompleted) "Edit workout" else "Active workout", style = MaterialTheme.typography.headlineMedium)
                 Text(formatDuration(workout.elapsedAt(now)), style = MaterialTheme.typography.headlineLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
-                        scope.launch {
-                            if (workout.timerRunning) repository.pauseTimer(workout.id)
-                            else repository.resumeTimer(workout.id)
-                        }
-                    }) { Text(if (workout.timerRunning) "Pause" else "Resume") }
-                    TextButton(onClick = { confirmFinish = true }) { Text("Finish") }
+                    if (editingCompleted) {
+                        TextButton(onClick = { onFinished(workout.id) }) { Text("Done") }
+                    } else {
+                        TextButton(onClick = {
+                            scope.launch {
+                                if (workout.timerRunning) repository.pauseTimer(workout.id)
+                                else repository.resumeTimer(workout.id)
+                            }
+                        }) { Text(if (workout.timerRunning) "Pause" else "Resume") }
+                        TextButton(onClick = { confirmFinish = true }) { Text("Finish") }
+                    }
                 }
                 Text("${loggedSets.count { it.hasRequiredValues() }} completed sets")
             }
@@ -180,6 +185,7 @@ fun ActiveWorkoutScreen(
                     sets = loggedSets.filter { it.workoutExerciseId == item.id },
                     defaultMeasurement = exercises.firstOrNull { it.id == item.exerciseIdSnapshot }?.defaultMeasurement
                         ?: "WEIGHT_REPS",
+                    workoutStartEpochMs = workout.startedAtEpochMs,
                     database = database,
                     repository = repository,
                 )
@@ -245,12 +251,14 @@ private fun WorkoutExerciseCard(
     item: WorkoutExercise,
     sets: List<LoggedSet>,
     defaultMeasurement: String,
+    workoutStartEpochMs: Long,
     database: AppDatabase,
     repository: WorkoutRepository,
 ) {
     val scope = rememberCoroutineScope()
-    val previousSet by remember(item.exerciseIdSnapshot, item.workoutId) {
-        database.dao().observePreviousSet(item.exerciseIdSnapshot, item.workoutId)
+    var confirmRemove by remember(item.id) { mutableStateOf(false) }
+    val previousSet by remember(item.exerciseIdSnapshot, workoutStartEpochMs) {
+        database.dao().observePreviousSet(item.exerciseIdSnapshot, workoutStartEpochMs)
     }.collectAsState(initial = null)
     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -264,11 +272,28 @@ private fun WorkoutExerciseCard(
                 TextButton(onClick = { scope.launch { repository.addSet(item.id, defaultMeasurement) } }) {
                     Text("Add set")
                 }
-                TextButton(onClick = { scope.launch { repository.removeExercise(item) } }) {
+                TextButton(onClick = {
+                    if (sets.isEmpty()) scope.launch { repository.removeExercise(item) }
+                    else confirmRemove = true
+                }) {
                     Text("Remove exercise")
                 }
             }
         }
+    }
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("Remove exercise and sets?") },
+            text = { Text("This removes ${sets.size} logged sets from this workout.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemove = false
+                    scope.launch { repository.removeExercise(item) }
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
+        )
     }
 }
 

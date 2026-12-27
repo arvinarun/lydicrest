@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.lydicrest.app.data.AppDatabase
 import com.lydicrest.app.data.CsvExporter
 import com.lydicrest.app.data.BackupRepository
+import com.lydicrest.app.data.XlsxExporter
 import kotlinx.coroutines.launch
 
 @Composable
@@ -31,6 +32,7 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
     val context = LocalContext.current
     val exporter = remember(database, context) { CsvExporter(database, context.contentResolver) }
     val backup = remember(database, context) { BackupRepository(database, context.contentResolver) }
+    val xlsx = remember(database, context) { XlsxExporter(database, context.contentResolver) }
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
@@ -67,6 +69,19 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
             }
         }
     }
+    val xlsxLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ) { uri ->
+        if (uri != null) scope.launch {
+            message = "Exporting workbook…"
+            message = try {
+                xlsx.write(uri)
+                "Excel workbook saved"
+            } catch (error: Exception) {
+                "Export failed: ${error.localizedMessage ?: "Unknown error"}"
+            }
+        }
+    }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         restoreUri = uri
     }
@@ -76,6 +91,7 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
         TextButton(onClick = onBack) { Text("Back") }
         Button(onClick = { workoutsLauncher.launch("lydicrest-workouts.csv") }) { Text("Export workouts CSV") }
         Button(onClick = { bodyweightLauncher.launch("lydicrest-bodyweight.csv") }) { Text("Export bodyweight CSV") }
+        Button(onClick = { xlsxLauncher.launch("lydicrest-history.xlsx") }) { Text("Export Excel workbook") }
         Button(onClick = { backupLauncher.launch("lydicrest-full-backup.json") }) { Text("Create full backup") }
         Button(onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain")) }) { Text("Restore backup") }
         if (message.isNotEmpty()) Text(message)

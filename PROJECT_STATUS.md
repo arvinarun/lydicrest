@@ -14,6 +14,7 @@ Updated: 2026-12-27
 - Added previous set comparison, a subtle last-picked hint for alternatives, and read-only workout history and detail screens.
 - Added dated bodyweight entries and an exercise library editor for categories, weekly targets, alternatives, measurement defaults, group reassignment, and archive/restore.
 - Added local CSV exports for workouts and bodyweight, plus full JSON backup and atomic replace restore through Android's document picker (pending CI and device testing).
+- Added an Excel workbook export with Workouts, Sets, Bodyweight, and Targets sheets; completed workout editing; before/after weekly progress in the workout summary; and an adaptive app icon (pending CI and device testing).
 
 ## Repository handoff
 
@@ -22,15 +23,15 @@ Updated: 2026-12-27
 
 ## Verification
 
-- GitHub Actions passed unit tests and built debug APKs through commit `66e145b`. The newest local CSV and backup changes have not run in CI yet.
+- GitHub Actions passed unit tests and built debug APKs through commit `66e145b`. The newest local exports, backup, and editing changes have not run in CI yet.
 - Device install and behavior test pending. This machine has no Android Studio, Android SDK, JDK 17, or Gradle installation.
 
 ## Next tasks
 
-1. Run CI on the CSV/backup change and review the current phone smoke test.
-2. Add weekly before/after progress and personal records to the completed workout summary.
-3. Add completed workout editing and a configurable weight unit.
-4. Add XLSX export. Establish the private stable signing key, then test backup/restore and in-place APK upgrades with existing workout history.
+1. Run CI on the newest local commits and review the phone smoke test.
+2. Add exercise performance history, personal records, and monthly totals.
+3. Add a configurable weight unit and refine completed workout editing from device feedback.
+4. Establish the private stable signing key, then test backup/restore and in-place APK upgrades with existing workout history.
 
 ## Technical decisions
 
@@ -46,8 +47,8 @@ Updated: 2026-12-27
 
 ## Known limitations
 
-- Workout history and the basic summary are read-only; completed workout editing, before/after weekly progress, and personal records are pending.
+- Personal records, exercise performance history, and monthly totals are pending.
 - App/device restart recovery and current screen flows need device testing.
-- CSV and backup changes have not been compiled; phone smoke testing of the current debug APK is pending.
+- The newest export, backup, editing, and icon changes have not been compiled; phone smoke testing of the current debug APK is pending.
 - Local Gradle wrapper generation and Android builds require a machine with the Android toolchain; CI can build without a wrapper.
 - CI's default debug signing key changes between runners; do not rely on these APKs for in-place updates until stable signing is configured.

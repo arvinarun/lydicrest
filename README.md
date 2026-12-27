@@ -1,6 +1,6 @@
 # Lydicrest
 
-Lydicrest is a local-first Android workout tracker. The current source contains the agreed 111-set exercise catalog, workout selection, a persistent active session, per-set entry, a pauseable timer, weekly progress, workout history, bodyweight entries, and an editable exercise library. CSV export and full JSON backup/restore have been added locally. Completed workout editing and XLSX export are still being built.
+Lydicrest is a local-first Android workout tracker. The current source contains the agreed 111-set exercise catalog, workout selection, persistent sessions, individual set entry, weekly progress, history, bodyweight, an editable exercise library, CSV/XLSX exports, and full JSON backup/restore. Completed workouts can be edited. Personal records and richer monthly progress are still being built.
 
 ## Open and build
 
@@ -9,7 +9,7 @@ Lydicrest is a local-first Android workout tracker. The current source contains 
 3. Let Android Studio sync the Gradle files. If prompted, generate a Gradle wrapper using Gradle 8.13.
 4. Build and run the `app` module on Android 8.0 (API 26) or newer.
 
-The project currently has no Gradle wrapper because the development environment did not have Gradle or network access to generate one. GitHub Actions passed unit tests and built debug APKs through commit `66e145b`; newer local CSV and backup work has not been built or tested on a device.
+The project currently has no Gradle wrapper because the development environment did not have Gradle or network access to generate one. GitHub Actions passed unit tests and built debug APKs through commit `66e145b`; newer local features have not been built or tested on a device.
 
 GitHub's runner generated debug signing key is temporary. These APKs are suitable for early smoke tests but are not yet safe for upgrade testing with data you need to keep. Stable signing must be configured before relying on in-place updates.
 See [docs/SIGNING.md](docs/SIGNING.md) for the private keystore setup.
