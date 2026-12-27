@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-private val rail = Color(0xFF222326)
+private val rail = Color(0xFF0C0D0F)
 private val inactive = Color(0xFFB0AAA6)
 
 @Composable

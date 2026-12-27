@@ -80,7 +80,8 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
         }
         Box {
         FluidTextButton(onClick = { expanded = true }) {
-            Text((measurementTypes.firstOrNull { it.first == type }?.second ?: "Choose measurement") + "  ▾")
+            Text(measurementTypes.firstOrNull { it.first == type }?.second ?: "Choose measurement")
+            Chevron(expanded)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             measurementTypes.forEach { (code, label) ->

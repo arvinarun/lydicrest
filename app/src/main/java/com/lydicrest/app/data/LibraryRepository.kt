@@ -35,7 +35,7 @@ class LibraryRepository(private val database: AppDatabase) {
     suspend fun saveExercise(existing: Exercise?, categoryId: String, name: String, measurement: String) =
         database.withTransaction {
             require(name.isNotBlank())
-            require(dao.getCategory(categoryId)?.archived == false)
+            require(dao.getCategory(categoryId) != null)
             if (existing == null) {
                 dao.insertExercise(Exercise(
                     id = UUID.randomUUID().toString(),
@@ -54,11 +54,4 @@ class LibraryRepository(private val database: AppDatabase) {
             }
         }
 
-    suspend fun setCategoryArchived(category: TargetCategory, archived: Boolean) {
-        dao.updateCategory(category.copy(archived = archived))
-    }
-
-    suspend fun setExerciseArchived(exercise: Exercise, archived: Boolean) {
-        dao.updateExercise(exercise.copy(archived = archived))
-    }
 }

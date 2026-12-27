@@ -21,14 +21,8 @@ interface LydicrestDao {
     @Query("SELECT * FROM muscle_groups ORDER BY sortOrder")
     fun observeMuscleGroups(): Flow<List<MuscleGroup>>
 
-    @Query("SELECT * FROM target_categories WHERE archived = 0 ORDER BY muscleGroupId, sortOrder")
-    fun observeCategories(): Flow<List<TargetCategory>>
-
     @Query("SELECT * FROM target_categories ORDER BY muscleGroupId, sortOrder")
     fun observeAllCategories(): Flow<List<TargetCategory>>
-
-    @Query("SELECT * FROM exercises WHERE archived = 0 ORDER BY categoryId, sortOrder")
-    fun observeExercises(): Flow<List<Exercise>>
 
     @Query("SELECT * FROM exercises ORDER BY categoryId, sortOrder")
     fun observeAllExercises(): Flow<List<Exercise>>

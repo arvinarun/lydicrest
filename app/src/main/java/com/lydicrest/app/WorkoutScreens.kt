@@ -371,7 +371,8 @@ private fun ExerciseEntryScreen(
                     val last = priorPerformance.first().workoutId
                     Text(priorPerformance.takeWhile { it.workoutId == last }.joinToString("  /  ") { it.set.description() })
                     FluidTextButton({ showStats = !showStats }) {
-                        Text(if (showStats) "Hide comparison" else "Compare sessions  +")
+                        Text(if (showStats) "Hide comparison" else "Compare sessions")
+                        Chevron(showStats)
                     }
                     if (showStats) {
                     val best = bestSets(priorPerformance.map { it.set }).take(3)

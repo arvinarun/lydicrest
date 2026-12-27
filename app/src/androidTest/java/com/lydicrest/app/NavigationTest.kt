@@ -64,6 +64,25 @@ class NavigationTest {
         scrollTo("Weighted dips")
     }
 
+    @Test fun exerciseRowsOpenHistoryAndEditing() {
+        tap("Progress")
+        scrollTo("Chest")
+        tap("Chest")
+        scrollTo("Weighted dips")
+        tap("Weighted dips")
+        awaitText("ALL SESSIONS")
+        tap("Library")
+        ui.onNodeWithText("Show archived").assertDoesNotExist()
+        val chest = hasText("Chest") and hasStateDescription("Collapsed")
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(chest)
+        ui.onNode(chest).performClick()
+        val dips = hasText("Weighted dips") and hasText("Edit")
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(dips)
+        ui.onNode(dips).performClick()
+        awaitText("Edit exercise")
+        ui.onNodeWithText("Archive").assertDoesNotExist()
+    }
+
     @Test fun navigationAndSettings() {
         ui.onNodeWithText("Home").assertIsSelected()
         tap("Progress")

@@ -65,7 +65,7 @@ class WorkoutRepository(private val database: AppDatabase) {
         val exercise = dao.getExercise(exerciseId) ?: return@withTransaction null
         val category = dao.getCategory(exercise.categoryId) ?: return@withTransaction null
         val group = dao.getMuscleGroup(category.muscleGroupId) ?: return@withTransaction null
-        if (exercise.archived || category.archived || dao.selectedGroupCount(workoutId, group.id) == 0) {
+        if (dao.selectedGroupCount(workoutId, group.id) == 0) {
             return@withTransaction null
         }
         val id = UUID.randomUUID().toString()

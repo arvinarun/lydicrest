@@ -69,14 +69,14 @@ class XlsxExporter(private val database: AppDatabase, private val resolver: Cont
             zip.sheet("xl/worksheets/sheet3.xml", listOf("Recorded (local)", "Bodyweight", "Unit")) {
                 data.bodyweight.forEach { row(localDateTime(it.recordedAtEpochMs), it.weightValue, it.weightUnit) }
             }
-            zip.sheet("xl/worksheets/sheet4.xml", listOf("Muscle group", "Category", "Weekly minimum", "Anchor", "Skill", "Alternatives", "Archived")) {
+            zip.sheet("xl/worksheets/sheet4.xml", listOf("Muscle group", "Category", "Weekly minimum", "Anchor", "Skill", "Alternatives")) {
                 val groupsById = data.groups.associateBy { it.id }
                 val exercisesByCategory = data.exercises.groupBy { it.categoryId }
                 data.categories.forEach { category ->
                     row(
                         groupsById[category.muscleGroupId]?.name ?: category.muscleGroupId,
                         category.name, category.weeklyMinimum, category.isAnchor.toString(), category.isSkill.toString(),
-                        exercisesByCategory[category.id].orEmpty().joinToString(" | ") { it.name }, category.archived.toString(),
+                        exercisesByCategory[category.id].orEmpty().joinToString(" | ") { it.name },
                     )
                 }
             }

@@ -61,8 +61,10 @@ internal fun LydicrestScreen(database: AppDatabase) {
         return
     }
     val groups by remember(database) { database.dao().observeMuscleGroups() }.collectAsState(initial = emptyList())
-    val categories by remember(database) { database.dao().observeCategories() }.collectAsState(initial = emptyList())
-    val exercises by remember(database) { database.dao().observeExercises() }.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    val tabs = remember(database, scope) { TabData(database, scope) }
+    val categories by tabs.categories.collectAsState()
+    val exercises by tabs.exercises.collectAsState()
     val activeWorkout by remember(database) { database.dao().observeActiveWorkout() }.collectAsState(initial = null)
     val defaultWeightUnit by remember(database) { database.dao().observeDefaultWeightUnit() }.collectAsState(initial = null)
     var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -81,8 +83,6 @@ internal fun LydicrestScreen(database: AppDatabase) {
     val weeklyTotal = categories.sumOf { counts[it.id] ?: 0 }
     val weeklyMinimum = categories.sumOf { it.weeklyMinimum }
     val repository = remember(database) { WorkoutRepository(database) }
-    val scope = rememberCoroutineScope()
-    val tabs = remember(database, scope) { TabData(database, scope) }
     val homeList = rememberLazyListState()
     var page by rememberSaveable { mutableStateOf(Page.Home) }
     var detailId by rememberSaveable { mutableStateOf("") }
@@ -95,7 +95,18 @@ internal fun LydicrestScreen(database: AppDatabase) {
         CompositionLocalProvider(LocalTabData provides tabs, LocalDefaultWeightUnit provides (defaultWeightUnit ?: "kg")) {
             Box(Modifier.fillMaxSize().background(Ink)) {
                 Atmosphere(page, activeWorkout != null, homeList)
-                Scaffold(containerColor = Color.Transparent, contentColor = Oat, bottomBar = {
+                Scaffold(containerColor = Color.Transparent, contentColor = Oat, topBar = {
+                    Row(Modifier.fillMaxWidth().statusBarsPadding().height(48.dp).padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Crest(Modifier.size(30.dp), Cream)
+                        Spacer(Modifier.weight(1f))
+                        if (page == Page.Home && activeWorkout == null) {
+                            FluidTextButton({ page = Page.Settings }, Modifier.background(Color(0xFF29282A), RoundedCornerShape(24.dp))) {
+                                Text("Settings", color = Cream)
+                            }
+                        }
+                    }
+                }, bottomBar = {
                     if (activeWorkout == null && page in Page.tabs) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Dock(page) { page = it }
@@ -161,16 +172,6 @@ private fun Dashboard(
     }
     LazyColumn(state = list, contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(42.dp).background(Ink.copy(alpha = .88f), RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center) {
-                    Crest(Modifier.size(30.dp))
-                }
-                Spacer(Modifier.weight(1f))
-                FluidTextButton({ go(Page.Settings) }, Modifier.background(Color(0xFF29282A), RoundedCornerShape(24.dp))) {
-                    Text("Settings", color = Cream)
-                }
-            }
             Spacer(Modifier.height(60.dp))
             Wordmark()
             Caption(date.format(DateTimeFormatter.ofPattern("EEEE · d MMMM")))
@@ -207,7 +208,6 @@ private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exer
     var expanded by rememberSaveable(group.id) { mutableStateOf(false) }
     val done = categories.sumOf { weeklyCounts[it.id] ?: 0 }
     val goal = categories.sumOf { it.weeklyMinimum }
-    val turn = animateFloatAsState(if (expanded) 45f else 0f, tween(170, easing = glide), label = "Disclosure")
     LedgerRow {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().clickable(
@@ -219,8 +219,8 @@ private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exer
                 }
                 Text(if (goal > 0) "${done.toLong() * 100 / goal}%" else "—",
                     style = MaterialTheme.typography.titleLarge, color = if (done > 0) Latte else Mist)
-                Text("+", Modifier.padding(start = 16.dp).graphicsLayer { rotationZ = turn.value },
-                    color = Amber, fontSize = 21.sp)
+                Spacer(Modifier.width(12.dp))
+                Chevron(expanded)
             }
             AnimatedVisibility(expanded, enter = fadeIn(tween(95)) + expandVertically(tween(170, easing = glide)),
                 exit = fadeOut(tween(70)) + shrinkVertically(tween(135, easing = glide))) {

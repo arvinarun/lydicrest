@@ -3,7 +3,6 @@ package com.lydicrest.app
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.FilterChip
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.HorizontalDivider
 
 import androidx.compose.foundation.layout.Arrangement
@@ -59,15 +58,14 @@ fun LibraryManagerScreen(
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
-    var showArchived by rememberSaveable { mutableStateOf(false) }
     var categoryDraft by remember { mutableStateOf<CategoryDraft?>(null) }
     var exerciseDraft by remember { mutableStateOf<ExerciseDraft?>(null) }
 
     val byTarget = remember(exercises) { exercises.groupBy { it.categoryId } }
     val visible = categories.filter { target ->
-        (filter == null || filter == target.muscleGroupId) && (showArchived || !target.archived) &&
+        (filter == null || filter == target.muscleGroupId) &&
             (target.name.contains(search.trim(), true) || byTarget[target.id].orEmpty().any {
-                it.categoryId == target.id && (showArchived || !it.archived) && it.name.contains(search.trim(), true)
+                it.categoryId == target.id && it.name.contains(search.trim(), true)
             })
     }
     LazyColumn(
@@ -87,10 +85,7 @@ fun LibraryManagerScreen(
                         FilterChip(filter == group.id, { filter = group.id }, { Text(group.name) })
                     }
                 }
-                Row {
-                    Checkbox(checked = showArchived, onCheckedChange = { showArchived = it })
-                    Text("Show archived", modifier = Modifier.padding(top = 12.dp))
-                }
+
             }
         }
         if (visible.isEmpty() && search.isNotBlank()) item {
@@ -99,45 +94,26 @@ fun LibraryManagerScreen(
         groups.filter { group -> (filter == null || filter == group.id) &&
             (search.isBlank() || visible.any { it.muscleGroupId == group.id }) }.forEach { group ->
             item(key = "group_${group.id}") {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(group.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    FluidTextButton(onClick = { categoryDraft = CategoryDraft(null, group.id) }) { Text("Add target") }
-                }
-            }
-            items(visible.filter { it.muscleGroupId == group.id }, key = { it.id }) { category ->
-                var manage by rememberSaveable(category.id) { mutableStateOf(false) }
-                LedgerRow(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "${category.name} · ${category.weeklyMinimum} sets${if (category.archived) " · archived" else ""}",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        if (!manage) Text(byTarget[category.id].orEmpty()
-                            .filter { showArchived || !it.archived }.joinToString("  ·  ") { it.name },
-                            style = MaterialTheme.typography.bodyMedium, color = Mist)
-                        FluidTextButton({ manage = !manage }) { Text(if (manage) "Close  −" else "Manage  +") }
-                        AnimatedVisibility(manage) {
-                            Column {
-                                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                                    FluidTextButton(onClick = { categoryDraft = CategoryDraft(category, group.id) }) { Text("Edit") }
-                                    FluidTextButton(onClick = { scope.launch { repository.setCategoryArchived(category, !category.archived) } }) {
-                                        Text(if (category.archived) "Restore" else "Archive")
-                                    }
-                                    if (!category.archived) {
-                                        FluidTextButton(onClick = { exerciseDraft = ExerciseDraft(null, category.id) }) { Text("Add exercise") }
-                                    }
-                                }
-                                byTarget[category.id].orEmpty().filter { showArchived || !it.archived }.forEach { exercise ->
-                                    HorizontalDivider()
-                                    Text(exercise.name + if (exercise.archived) " · archived" else "")
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        FluidTextButton(onClick = { exerciseDraft = ExerciseDraft(exercise, category.id) }) { Text("Edit") }
-                                        FluidTextButton(onClick = { scope.launch { repository.setExerciseArchived(exercise, !exercise.archived) } }) {
-                                            Text(if (exercise.archived) "Restore" else "Archive")
-                                        }
-                                    }
-                                }
-                            }
+                val targets = visible.filter { it.muscleGroupId == group.id }
+                val reveal = search.isNotBlank() || filter == group.id
+                var open by rememberSaveable(group.id, reveal) { mutableStateOf(reveal) }
+                val count = targets.sumOf { byTarget[it.id].orEmpty().size }
+                MuscleSection(group.id, group.name, open, { open = !open }, summary = {
+                    Text("$count exercises · ${targets.size} targets", color = Mist,
+                        style = MaterialTheme.typography.bodySmall)
+                }) {
+                    FluidTextButton({ categoryDraft = CategoryDraft(null, group.id) }) { Text("Add target") }
+                    targets.forEach { category ->
+                        HorizontalDivider()
+                        Text(category.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${category.weeklyMinimum} sets per week", color = Mist,
+                            style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            FluidTextButton({ categoryDraft = CategoryDraft(category, group.id) }) { Text("Edit target") }
+                            FluidTextButton({ exerciseDraft = ExerciseDraft(null, category.id) }) { Text("Add exercise") }
+                        }
+                        byTarget[category.id].orEmpty().forEach { exercise ->
+                            ExerciseRow(exercise.name, "Edit") { exerciseDraft = ExerciseDraft(exercise, category.id) }
                         }
                     }
                 }
@@ -159,7 +135,7 @@ fun LibraryManagerScreen(
     exerciseDraft?.let { draft ->
         ExerciseEditorDialog(
             draft = draft,
-            categories = categories.filter { !it.archived },
+            categories = categories,
             groups = groups,
             onDismiss = { exerciseDraft = null },
             onSave = { categoryId, name, measurement ->
@@ -202,6 +178,7 @@ private fun CategoryEditorDialog(
                 Box {
                     FluidTextButton(onClick = { groupMenu = true }) {
                         Text("Group: ${groups.firstOrNull { it.id == groupId }?.name ?: groupId}")
+                        Chevron(groupMenu)
                     }
                     DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
                         groups.forEach { group ->
@@ -249,6 +226,7 @@ private fun ExerciseEditorDialog(
                 Box {
                     FluidTextButton(onClick = { categoryMenu = true }) {
                         Text("Target: ${categories.firstOrNull { it.id == categoryId }?.name ?: "Choose"}")
+                        Chevron(categoryMenu)
                     }
                     DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
                         categories.forEach { category ->
@@ -263,6 +241,7 @@ private fun ExerciseEditorDialog(
                 Box {
                     FluidTextButton(onClick = { measurementMenu = true }) {
                         Text("Set format: ${measurementTypes.firstOrNull { it.first == measurement }?.second ?: measurement}")
+                        Chevron(measurementMenu)
                     }
                     DropdownMenu(expanded = measurementMenu, onDismissRequest = { measurementMenu = false }) {
                         measurementTypes.forEach { (code, label) ->

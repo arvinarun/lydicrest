@@ -75,7 +75,7 @@ fun WorkoutHistoryScreen(
             }
         }
         if (isDebugBuild && !embeddedInWorkout) item {
-            FluidTextButton({ samplesOpen = !samplesOpen }) { Text(if (samplesOpen) "Hide sample tools" else "Sample tools  +") }
+            FluidTextButton({ samplesOpen = !samplesOpen }) { Text("Sample tools"); Chevron(samplesOpen) }
         }
         if (isDebugBuild && samplesOpen) item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

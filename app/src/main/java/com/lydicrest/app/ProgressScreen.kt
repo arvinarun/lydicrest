@@ -33,7 +33,6 @@ import com.lydicrest.app.data.AppDatabase
 import com.lydicrest.app.data.MuscleGroup
 import com.lydicrest.app.data.bestSets
 import com.lydicrest.app.data.description
-import androidx.compose.animation.AnimatedVisibility
 import com.lydicrest.app.data.trainingMonth
 import java.time.Instant
 import java.time.ZoneId
@@ -147,26 +146,17 @@ fun ProgressScreen(
             groups.forEach { group ->
                 item(key = "group_${group.id}") {
                     var expanded by rememberSaveable { mutableStateOf(false) }
-                    LedgerRow(modifier = Modifier.clickable { expanded = !expanded }) {
-                        Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(group.name + if (expanded) "  −" else "  +", style = MaterialTheme.typography.titleLarge)
-                            val targets = categories.filter { it.muscleGroupId == group.id && !it.archived }
-                            ProgressIndicator(
-                                targets.sumOf { weeklyByCategory[it.id] ?: 0 },
-                                targets.sumOf { it.weeklyMinimum },
-                            )
-                            Text("Selected month · ${categories.filter { it.muscleGroupId == group.id }.sumOf { monthlyByCategory[it.id] ?: 0 }} sets")
-                            AnimatedVisibility(expanded) {
-                                Column {
-                                    categories.filter { it.muscleGroupId == group.id }.forEach { target ->
-                                        exercisesByTarget[target.id].orEmpty().forEach { exercise ->
-                                            FluidTextButton(onClick = { selectedExerciseId = exercise.id }) {
-                                                Text(exercise.name)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                    val targets = categories.filter { it.muscleGroupId == group.id }
+                    MuscleSection(group.id, group.name, expanded, { expanded = !expanded }, summary = {
+                        ProgressIndicator(targets.sumOf { weeklyByCategory[it.id] ?: 0 },
+                            targets.sumOf { it.weeklyMinimum })
+                        Text("Selected month · ${targets.sumOf { monthlyByCategory[it.id] ?: 0 }} sets",
+                            color = Mist, style = MaterialTheme.typography.bodySmall)
+                    }) {
+                        val choices = targets.flatMap { exercisesByTarget[it.id].orEmpty() }
+                        if (choices.isEmpty()) Text("No exercises yet", color = Mist)
+                        choices.forEach { exercise ->
+                            ExerciseRow(exercise.name, "History  →") { selectedExerciseId = exercise.id }
                         }
                     }
                 }

@@ -58,8 +58,7 @@ internal fun Atmosphere(page: Page, training: Boolean, list: LazyListState) {
                 )))
             }
         }
-        Box(Modifier.align(Alignment.BottomEnd).size(270.dp)
-            .background(Brush.radialGradient(listOf(Color(0x20AC683B), Color.Transparent))))
+
     }
 }
 
