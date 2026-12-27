@@ -5,6 +5,16 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val signingPath = System.getenv("LYDICREST_KEYSTORE_PATH")
+val signingStorePassword = System.getenv("LYDICREST_STORE_PASSWORD")
+val signingKeyAlias = System.getenv("LYDICREST_KEY_ALIAS")
+val signingKeyPassword = System.getenv("LYDICREST_KEY_PASSWORD")
+val signingValues = listOf(signingPath, signingStorePassword, signingKeyAlias, signingKeyPassword)
+val stableSigningConfigured = signingValues.all { !it.isNullOrBlank() }
+if (signingValues.any { !it.isNullOrBlank() } && !stableSigningConfigured) {
+    throw GradleException("Stable signing requires all four LYDICREST signing environment variables")
+}
+
 android {
     namespace = "com.lydicrest.app"
     compileSdk = 36
@@ -17,9 +27,24 @@ android {
         versionName = "0.2.0"
     }
 
+    signingConfigs {
+        if (stableSigningConfigured) {
+            create("stable") {
+                storeFile = file(signingPath!!)
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+            }
+        }
+    }
+
     buildTypes {
+        getByName("debug") {
+            if (stableSigningConfigured) signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = false
+            if (stableSigningConfigured) signingConfig = signingConfigs.getByName("stable")
         }
     }
 

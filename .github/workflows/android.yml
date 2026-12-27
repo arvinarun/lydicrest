@@ -24,7 +24,19 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Prepare stable signing when configured
+        env:
+          LYDICREST_KEYSTORE_B64: ${{ secrets.LYDICREST_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$LYDICREST_KEYSTORE_B64" ]; then
+            printf '%s' "$LYDICREST_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/lydicrest.jks"
+            echo "LYDICREST_KEYSTORE_PATH=$RUNNER_TEMP/lydicrest.jks" >> "$GITHUB_ENV"
+          fi
       - name: Build debug APK
+        env:
+          LYDICREST_STORE_PASSWORD: ${{ secrets.LYDICREST_STORE_PASSWORD }}
+          LYDICREST_KEY_ALIAS: ${{ secrets.LYDICREST_KEY_ALIAS }}
+          LYDICREST_KEY_PASSWORD: ${{ secrets.LYDICREST_KEY_PASSWORD }}
         run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
