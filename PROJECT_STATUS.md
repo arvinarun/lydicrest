@@ -1,9 +1,9 @@
 # Project status
 
-## 0.11.0 monthly Progress checkpoint
+## 1.0.0-rc1 verification checkpoint
 
 Implementation is in the working tree. Android build and device verification are pending.
-See [redesign QA](docs/REDESIGN_QA.md) for the current verification record and next steps.
+See [V1 readiness](docs/V1_READINESS.md) for measurements, current verification status and release gates. Earlier verification notes below describe previous builds.
 
 Updated: 2026-12-27
 
@@ -17,7 +17,7 @@ Updated: 2026-12-27
 - Added muscle group selection in chosen order, an active workout screen, exercise selection, per-set measurement formats, and immediate Room writes for session changes.
 - Added pause, resume, finish, and timestamp-based timer restoration. Draft sets remain incomplete until the required values are entered.
 - Added previous set comparison, a subtle last-picked hint for alternatives, and read-only workout history and detail screens.
-- Added dated bodyweight entries and an exercise library editor for categories, weekly targets, alternatives, measurement defaults, group reassignment, and archive/restore.
+- Added dated bodyweight entries and an exercise library editor for categories, weekly targets, alternatives, measurement defaults and group reassignment.
 - Added local CSV exports for workouts and bodyweight, plus full JSON backup and atomic replace restore through Android's document picker (pending CI and device testing).
 - Added an Excel workbook export with Workouts, Sets, Bodyweight, and Targets sheets; completed workout editing; before/after weekly progress in the workout summary; and an adaptive app icon (pending CI and device testing).
 - Added exercise performance history, best logged sets per compatible measurement, simple personal records in workout summaries, and selectable month workout/set totals (pending CI and device testing).
@@ -55,11 +55,11 @@ Updated: 2026-12-27
 
 - The detailed personal handover stays outside the public GitHub repository.
 - Alternatives in a category share one target; anchor and independent exercises have distinct category IDs.
-- Library deletion will archive records; workout rows retain snapshots of exercise and category labels.
+- Exercise history retains snapshots of exercise and category labels.
 - Timer rows store accumulated elapsed time and a running start timestamp; an active workout is restored from Room after app/process restart.
 - Incomplete set drafts use a zero completion timestamp. A set receives its timestamp when all fields required by its measurement type are valid.
 - Week boundaries use the device's local Monday-to-Sunday calendar; counts use set completion timestamps.
-- Library entries are archived instead of physically deleted. Workout exercise rows keep name/category/group snapshots.
+- Legacy archive flags are retained for backup compatibility. The Library shows all entries.
 - CI requires the stable keystore from four GitHub Actions secrets and verifies the output APK against the pinned certificate fingerprint. The private key and passwords are not committed.
 - Full restore validates a backup before clearing data, previews its contents, then replaces all tables in a single transaction. Backups capture an active timer as paused.
 

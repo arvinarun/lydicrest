@@ -23,12 +23,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.semantics.*
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.unit.dp
 import com.lydicrest.app.data.AppDatabase
 import com.lydicrest.app.data.CsvExporter
 import com.lydicrest.app.data.BackupRepository
-import com.lydicrest.app.data.BackupSummary
+import com.lydicrest.app.data.BackupPreview
 import com.lydicrest.app.data.XlsxExporter
 import kotlinx.coroutines.launch
 
@@ -40,81 +42,77 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
     val xlsx = remember(database, context) { XlsxExporter(database, context.contentResolver) }
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
-    var restoreUri by remember { mutableStateOf<Uri?>(null) }
-    var restoreSummary by remember { mutableStateOf<BackupSummary?>(null) }
-    val workoutsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch {
-            message = "Exporting workouts…"
-            message = try {
-                exporter.writeWorkouts(uri)
-                "Workout CSV saved"
+    var preview by remember { mutableStateOf<BackupPreview?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    var confirmLeave by remember { mutableStateOf(false) }
+    BackHandler(busy) { confirmLeave = true }
+
+    fun transfer(status: String, failure: String, operation: suspend () -> String) {
+        if (busy) return
+        busy = true
+        failed = false
+        message = status
+        scope.launch {
+            try {
+                launch { scroll.scrollTo(0) }
+                message = operation()
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (error: Exception) {
-                "Export failed: ${error.localizedMessage ?: "Unknown error"}"
+                failed = true
+                message = "$failure. ${error.localizedMessage ?: "Check file access and try again."}"
+            } finally {
+                busy = false
+                confirmLeave = false
             }
+        }
+    }
+
+    val workoutsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) transfer("Exporting workouts…", "Export failed") {
+            exporter.writeWorkouts(uri)
+            "Workout CSV saved"
         }
     }
     val bodyweightLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch {
-            message = "Exporting bodyweight…"
-            message = try {
-                exporter.writeBodyweight(uri)
-                "Bodyweight CSV saved"
-            } catch (error: Exception) {
-                "Export failed: ${error.localizedMessage ?: "Unknown error"}"
-            }
+        if (uri != null) transfer("Exporting bodyweight…", "Export failed") {
+            exporter.writeBodyweight(uri)
+            "Bodyweight CSV saved"
         }
     }
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) scope.launch {
-            message = "Creating backup…"
-            message = try {
-                backup.write(uri)
-                "Full backup saved"
-            } catch (error: Exception) {
-                "Backup failed: ${error.localizedMessage ?: "Unknown error"}"
-            }
+        if (uri != null) transfer("Creating backup…", "Backup failed") {
+            backup.write(uri)
+            "Full backup saved"
         }
     }
     val xlsxLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
     ) { uri ->
-        if (uri != null) scope.launch {
-            message = "Exporting workbook…"
-            message = try {
-                xlsx.write(uri)
-                "Excel workbook saved"
-            } catch (error: Exception) {
-                "Export failed: ${error.localizedMessage ?: "Unknown error"}"
-            }
+        if (uri != null) transfer("Exporting workbook…", "Export failed") {
+            xlsx.write(uri)
+            "Excel workbook saved"
         }
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            message = "Checking backup…"
-            try {
-                val summary = backup.inspect(uri)
-                restoreSummary = summary
-                restoreUri = uri
-                message = ""
-            } catch (error: Exception) {
-                restoreSummary = null
-                restoreUri = null
-                message = "Invalid backup: ${error.localizedMessage ?: "Could not read file"}"
-            }
+        if (uri != null) transfer("Checking backup…", "Could not open backup") {
+            preview = backup.inspect(uri)
+            ""
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+    Column(modifier = modifier.fillMaxSize().verticalScroll(scroll).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Heading("Data & backup", "Storage", onBack)
-        val busy = message.endsWith("…")
+        Heading("Data & backup", "Storage", { if (busy) confirmLeave = true else onBack() })
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (message.isNotBlank()) Text(message, color = if (message.contains("failed") ||
-            message.startsWith("Invalid")) MaterialTheme.colorScheme.error else Amber)
+        if (message.isNotBlank()) Text(message, color = if (failed) MaterialTheme.colorScheme.error else Amber,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         LedgerRow {
             Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Caption("Full backup")
-                Text("Save workouts, bodyweight, settings and your library in one JSON file.")
+                Text("Save workouts, bodyweight, settings and your library in one unencrypted JSON file. Choose a private location.")
                 FluidButton({ backupLauncher.launch("lydicrest-full-backup.json") }, Modifier.fillMaxWidth(),
                     enabled = !busy) { Text("Create full backup") }
                 FluidOutlinedButton({ restoreLauncher.launch(arrayOf("application/json", "text/plain")) },
@@ -133,10 +131,17 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
         }
     }
 
-    restoreUri?.let { selectedUri ->
-        val summary = restoreSummary ?: return@let
+    if (busy && confirmLeave) AlertDialog(
+        onDismissRequest = { confirmLeave = false },
+        title = { Text("Leave during transfer?") },
+        text = { Text("Leaving can interrupt the transfer. An unfinished export may be incomplete.") },
+        confirmButton = { FluidTextButton(onBack) { Text("Leave") } },
+        dismissButton = { FluidTextButton({ confirmLeave = false }) { Text("Stay") } },
+    )
+    preview?.let { snapshot ->
+        val summary = snapshot.summary
         AlertDialog(
-            onDismissRequest = { restoreUri = null; restoreSummary = null },
+            onDismissRequest = { preview = null },
             title = { Text("Replace all local data?") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,20 +152,14 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
             },
             confirmButton = {
                 FluidTextButton(onClick = {
-                    restoreUri = null
-                    restoreSummary = null
-                    scope.launch {
-                        message = "Restoring backup…"
-                        message = try {
-                            backup.restoreReplacingAll(selectedUri)
-                            "Backup restored"
-                        } catch (error: Exception) {
-                            "Restore failed: ${error.localizedMessage ?: "Invalid backup"}"
-                        }
+                    preview = null
+                    transfer("Restoring backup…", "Restore failed") {
+                        backup.restoreReplacingAll(snapshot)
+                        "Backup restored"
                     }
                 }) { Text("Replace data") }
             },
-            dismissButton = { FluidTextButton(onClick = { restoreUri = null; restoreSummary = null }) { Text("Cancel") } },
+            dismissButton = { FluidTextButton(onClick = { preview = null }) { Text("Cancel") } },
         )
     }
 }

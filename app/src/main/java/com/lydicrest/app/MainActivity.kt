@@ -28,19 +28,30 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+
+// Set writes survive lazy-row disposal, tab changes and configuration changes.
+class TrainingWrites : ViewModel()
+
+internal val LocalWriteScope = staticCompositionLocalOf<CoroutineScope> { error("No write scope") }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val database = AppDatabase.get(this)
-        setContent { LydicrestScreen(database) }
+        val writes = ViewModelProvider(this)[TrainingWrites::class.java]
+        setContent { LydicrestScreen(database, writes.viewModelScope) }
     }
 }
 
 internal val LocalDefaultWeightUnit = compositionLocalOf { "kg" }
 
 @Composable
-internal fun LydicrestScreen(database: AppDatabase) {
+internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = null) {
     var ready by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(database, failed) {
@@ -65,8 +76,13 @@ internal fun LydicrestScreen(database: AppDatabase) {
     val tabs = remember(database, scope) { TabData(database, scope) }
     val categories by tabs.categories.collectAsState()
     val exercises by tabs.exercises.collectAsState()
-    val activeWorkout by remember(database) { database.dao().observeActiveWorkout() }.collectAsState(initial = null)
-    val defaultWeightUnit by remember(database) { database.dao().observeDefaultWeightUnit() }.collectAsState(initial = null)
+    val startup by remember(database) {
+        combine(database.dao().observeActiveWorkout(), database.dao().observeDefaultWeightUnit()) { session, unit ->
+            session to (unit ?: "kg")
+        }
+    }.collectAsState(initial = null)
+    val activeWorkout = startup?.first
+    val defaultWeightUnit = startup?.second ?: "kg"
     var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -88,11 +104,15 @@ internal fun LydicrestScreen(database: AppDatabase) {
     var detailId by rememberSaveable { mutableStateOf("") }
     val state = rememberSaveableStateHolder()
     val home = { page = Page.Home }
+    if (startup == null) {
+        Box(Modifier.fillMaxSize().background(Ink)) { StartupPlaceholder() }
+        return
+    }
     BackHandler(activeWorkout == null && page != Page.Home) {
         page = if (page == Page.Detail) Page.History else Page.Home
     }
     MaterialTheme(colorScheme = palette, typography = typeScale, shapes = forms) {
-        CompositionLocalProvider(LocalTabData provides tabs, LocalDefaultWeightUnit provides (defaultWeightUnit ?: "kg")) {
+        CompositionLocalProvider(LocalWriteScope provides (writes ?: scope), LocalTabData provides tabs, LocalDefaultWeightUnit provides defaultWeightUnit) {
             Box(Modifier.fillMaxSize().background(Ink)) {
                 Atmosphere(page, activeWorkout != null, homeList)
                 Scaffold(containerColor = Color.Transparent, contentColor = Oat, topBar = {
@@ -146,7 +166,7 @@ internal fun LydicrestScreen(database: AppDatabase) {
                                     Page.Library -> LibraryManagerScreen(database, groups, home)
                                     Page.Backup -> ExportScreen(database, home)
                                     Page.Weight -> BodyweightScreen(database, home)
-                                    Page.Settings -> SettingsScreen(database, defaultWeightUnit ?: "kg", home)
+                                    Page.Settings -> SettingsScreen(database, defaultWeightUnit, home)
                                 }
                             }
                             // Keep tab positions, but start each new workout or detail visit fresh.

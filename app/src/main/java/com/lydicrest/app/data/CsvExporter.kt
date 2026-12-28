@@ -117,5 +117,10 @@ private fun BufferedWriter.csvRow(vararg values: Any?) {
 }
 
 internal fun csvLine(values: List<Any?>): String = values.joinToString(",") { value ->
-    "\"${value?.toString().orEmpty().replace("\"", "\"\"")}\""
+    val raw = value?.toString().orEmpty()
+    // CSV quoting alone does not stop spreadsheets evaluating user-entered formulas.
+    val cell = if (value is String && raw.trimStart().firstOrNull() in listOf('=', '+', '-', '@')) {
+        "'$raw"
+    } else raw
+    "\"${cell.replace("\"", "\"\"")}\""
 }

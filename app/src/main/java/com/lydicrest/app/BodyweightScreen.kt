@@ -19,7 +19,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -40,7 +39,8 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
     val entries by remember(database) { database.dao().observeBodyweightEntries() }
         .collectAsState(initial = emptyList())
     val repository = remember(database) { BodyweightRepository(database.dao()) }
-    val scope = rememberCoroutineScope()
+    val scope = LocalWriteScope.current
+    var saving by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf("") }
     var input by rememberSaveable { mutableStateOf("") }
     var unit by rememberSaveable(defaultUnit) { mutableStateOf(defaultUnit) }
@@ -70,6 +70,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                 Caption("New measurement")
                 OutlinedTextField(
                     value = input,
+                    supportingText = if (input.isNotBlank() && (weight == null || !weight.isFinite() || weight <= 0)) { { Text("Enter a weight above zero.") } } else null,
                     isError = input.isNotBlank() && (weight == null || !weight.isFinite() || weight <= 0),
                     onValueChange = { input = it.replace(',', '.') },
                     label = { Text("Bodyweight ($unit)") },
@@ -88,6 +89,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                 OutlinedTextField(
                     value = dateText,
                     isError = date == null,
+                    supportingText = if (date == null) { { Text("Use YYYY-MM-DD, from 1971 through today.") } } else null,
                     onValueChange = { dateText = it },
                     label = { Text("Date (YYYY-MM-DD)") },
                     singleLine = true,
@@ -95,19 +97,23 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                 )
                 FluidButton(
                     onClick = {
+                        if (saving) return@FluidButton
                         val value = weight ?: return@FluidButton
                         val selectedDate = date ?: return@FluidButton
                         val selectedUnit = unit
                         val epochMs = selectedDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        saving = true
                         scope.launch {
-                            repository.record(value, selectedUnit, epochMs)
-                            input = ""
-                            feedback = "Saved $value $selectedUnit"
+                            try {
+                                repository.record(value, selectedUnit, epochMs)
+                                if (input.toDoubleOrNull() == value && unit == selectedUnit) input = ""
+                                feedback = "Saved $value $selectedUnit"
+                            } finally { saving = false }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = weight != null && weight.isFinite() && weight > 0 && date != null,
-                ) { Text("Log bodyweight") }
+                    enabled = !saving && weight != null && weight.isFinite() && weight > 0 && date != null,
+                ) { Text(if (saving) "Saving…" else "Log bodyweight") }
             }
         }
         if (feedback.isNotEmpty()) item { Text(feedback, color = Amber) }
@@ -157,6 +163,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                         OutlinedTextField(
                             value = editDateText,
                             isError = editDate == null,
+                            supportingText = if (editDate == null) { { Text("Use YYYY-MM-DD, from 1971 through today.") } } else null,
                             onValueChange = { editDateText = it },
                             label = { Text("Date (YYYY-MM-DD)") },
                             singleLine = true,

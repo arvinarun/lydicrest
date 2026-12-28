@@ -109,6 +109,19 @@ class WorkoutRepository(private val database: AppDatabase) {
         if (parent.completedAtEpochMs > 0) dao.updateWorkoutExercise(parent.copy(completedAtEpochMs = 0))
     }
 
+    // Compare the displayed snapshot inside the transaction so a stale or double tap cannot copy the wrong load.
+    suspend fun repeatSet(exerciseId: String, expectedLast: LoggedSet): Boolean = database.withTransaction {
+        val parent = dao.getWorkoutExercise(exerciseId) ?: return@withTransaction false
+        val workout = dao.getWorkout(parent.workoutId) ?: return@withTransaction false
+        val last = dao.getSetsForExercise(exerciseId).maxByOrNull { it.sortOrder } ?: return@withTransaction false
+        if (last != expectedLast || !last.hasRequiredValues() || last.completedAtEpochMs <= 0) {
+            return@withTransaction false
+        }
+        dao.insertLoggedSet(last.repeated(UUID.randomUUID().toString(), workout, System.currentTimeMillis()))
+        if (parent.completedAtEpochMs > 0) dao.updateWorkoutExercise(parent.copy(completedAtEpochMs = 0))
+        true
+    }
+
     suspend fun removeSet(item: LoggedSet) = database.withTransaction {
         val parent = dao.getWorkoutExercise(item.workoutExerciseId) ?: return@withTransaction
         dao.deleteLoggedSet(item)
@@ -154,6 +167,11 @@ class WorkoutRepository(private val database: AppDatabase) {
 
 fun Workout.elapsedAt(nowEpochMs: Long): Long = elapsedBeforeRunMs +
     if (timerRunning) (nowEpochMs - (timerRunStartedAtEpochMs ?: nowEpochMs)).coerceAtLeast(0) else 0
+
+internal fun LoggedSet.repeated(newId: String, workout: Workout, now: Long): LoggedSet {
+    require(hasRequiredValues() && completedAtEpochMs > 0 && newId != id)
+    return copy(id = newId, sortOrder = sortOrder + 1, completedAtEpochMs = workout.finishedAtEpochMs ?: now)
+}
 
 fun LoggedSet.hasRequiredValues(): Boolean = when (measurementType) {
     "WEIGHT_REPS", "ADDED_WEIGHT_REPS" -> weightValue != null && weightValue >= 0 && reps != null && reps > 0

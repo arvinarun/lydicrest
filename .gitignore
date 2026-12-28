@@ -9,5 +9,9 @@ captures/
 *.aab
 *.jks
 *.keystore
+*.p12
+*.pfx
+keystore-base64.txt
+signing-secrets.txt
 .local/
 

@@ -3,6 +3,7 @@ package com.lydicrest.app
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.selectable
@@ -173,20 +174,23 @@ private fun ExerciseTrend(months: Map<YearMonth, List<LoggedSet>>) {
     Panel {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Caption("Sets · six months")
-            Row(Modifier.fillMaxWidth().selectableGroup()) {
-                months.entries.forEachIndexed { index, (month, sets) ->
-                    val selected = index == focus
-                    val tint = if (selected) Amber else Mist
-                    Column(Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = { focus = index }),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(sets.size.toString(), color = tint, style = MaterialTheme.typography.bodySmall)
-                        Box(Modifier.height(64.dp), contentAlignment = Alignment.BottomCenter) {
-                            Spacer(Modifier.width(13.dp).height((2 + 58f * sets.size / peak).dp)
-                                .background(if (selected) Amber else Color(0xFF746760),
-                                    androidx.compose.foundation.shape.RoundedCornerShape(5.dp)))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val barWidth = (maxWidth / 6).coerceAtLeast(48.dp)
+                Row(Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true).selectableGroup()) {
+                    months.entries.forEachIndexed { index, (month, sets) ->
+                        val selected = index == focus
+                        val tint = if (selected) Amber else Mist
+                        Column(Modifier.width(barWidth).selectable(selected, role = Role.Tab, onClick = { focus = index }),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(sets.size.toString(), color = tint, style = MaterialTheme.typography.bodySmall)
+                            Box(Modifier.height(64.dp), contentAlignment = Alignment.BottomCenter) {
+                                Spacer(Modifier.width(13.dp).height((2 + 58f * sets.size / peak).dp)
+                                    .background(if (selected) Amber else Color(0xFF746760),
+                                        androidx.compose.foundation.shape.RoundedCornerShape(5.dp)))
+                            }
+                            Text(month.format(DateTimeFormatter.ofPattern("MMM")), color = tint,
+                                style = MaterialTheme.typography.labelMedium)
                         }
-                        Text(month.format(DateTimeFormatter.ofPattern("MMM")), color = tint,
-                            style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

@@ -11,7 +11,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lydicrest.app.data.AppDatabase
@@ -21,7 +20,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(database: AppDatabase, defaultWeightUnit: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val repository = remember(database) { SettingsRepository(database.dao()) }
-    val scope = rememberCoroutineScope()
+    val scope = LocalWriteScope.current
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Heading("Settings", "Preferences", onBack)
         LedgerRow {

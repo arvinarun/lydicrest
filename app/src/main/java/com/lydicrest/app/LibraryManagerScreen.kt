@@ -29,7 +29,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,7 +54,7 @@ fun LibraryManagerScreen(
     val categories by LocalTabData.current.categories.collectAsState()
     val exercises by LocalTabData.current.exercises.collectAsState()
     val repository = remember(database) { LibraryRepository(database) }
-    val scope = rememberCoroutineScope()
+    val scope = LocalWriteScope.current
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
     var categoryDraft by remember { mutableStateOf<CategoryDraft?>(null) }
@@ -170,6 +169,7 @@ private fun CategoryEditorDialog(
                 OutlinedTextField(
                     value = minimumText,
                     isError = (minimumText.toIntOrNull() ?: -1) < 0,
+                    supportingText = if (minimum == null || minimum < 0) { { Text("Enter zero or a positive whole number.") } } else null,
                     onValueChange = { minimumText = it },
                     label = { Text("Weekly minimum sets") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -182,7 +182,7 @@ private fun CategoryEditorDialog(
                     }
                     DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
                         groups.forEach { group ->
-                            DropdownMenuItem(text = { Text(group.name) }, onClick = {
+                            DropdownMenuItem(text = { Text(if (group.id == groupId) "✓  ${group.name}" else group.name) }, onClick = {
                                 groupId = group.id
                                 groupMenu = false
                             })
@@ -231,7 +231,7 @@ private fun ExerciseEditorDialog(
                     DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
                         categories.forEach { category ->
                             val groupName = groups.firstOrNull { it.id == category.muscleGroupId }?.name ?: category.muscleGroupId
-                            DropdownMenuItem(text = { Text("$groupName · ${category.name}") }, onClick = {
+                            DropdownMenuItem(text = { Text((if (category.id == categoryId) "✓  " else "") + "$groupName · ${category.name}") }, onClick = {
                                 categoryId = category.id
                                 categoryMenu = false
                             })
@@ -245,7 +245,7 @@ private fun ExerciseEditorDialog(
                     }
                     DropdownMenu(expanded = measurementMenu, onDismissRequest = { measurementMenu = false }) {
                         measurementTypes.forEach { (code, label) ->
-                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                            DropdownMenuItem(text = { Text(if (code == measurement) "✓  $label" else label) }, onClick = {
                                 measurement = code
                                 measurementMenu = false
                             })

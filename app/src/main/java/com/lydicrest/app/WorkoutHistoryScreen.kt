@@ -101,14 +101,14 @@ fun WorkoutHistoryScreen(
             LedgerRow(modifier = Modifier.fillMaxWidth().clickable { onOpen(workout.id) }) {
                 Column(modifier = Modifier.padding(vertical = 12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(dateLabel(workout.startedAtEpochMs), style = MaterialTheme.typography.titleMedium)
+                        Text(dateLabel(workout.startedAtEpochMs), Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
                         Text(formatDuration(workout.elapsedBeforeRunMs), color = Latte)
                     }
                     if (DemoHistoryRepository.isSample(workout.id)) Text("Sample workout",
                         color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text("View summary  →", color = Mist, style = MaterialTheme.typography.bodySmall)
+                        Text("View summary  →", Modifier.weight(1f), color = Mist, style = MaterialTheme.typography.bodySmall)
                         FluidTextButton(onClick = { deleteId = workout.id }) {
                             Text("Delete workout", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
@@ -156,7 +156,9 @@ fun WorkoutDetailScreen(
         .collectAsState(initial = emptyList())
     val sets by remember(workoutId) { dao.observeLoggedSets(workoutId) }
         .collectAsState(initial = emptyList())
-    val performance by remember(database) { dao.observePerformance() }.collectAsState(initial = emptyList())
+    val performance by remember(database, workoutId) { dao.observeRecordHistory(workoutId) }.collectAsState(initial = emptyList())
+    val priorByExercise = remember(performance) { performance.groupBy { it.exerciseId } }
+    val setsByExercise = remember(sets) { sets.groupBy { it.workoutExerciseId } }
     val repository = remember(database) { WorkoutRepository(database) }
     val scope = rememberCoroutineScope()
     var editing by rememberSaveable(workoutId) { mutableStateOf(false) }
@@ -223,11 +225,8 @@ fun WorkoutDetailScreen(
                         Text("${group.name}: $before/$minimum → $after/$minimum weekly sets")
                     }
                     val records = exercises.groupBy { it.exerciseIdSnapshot }.flatMap { (sourceId, sameExercise) ->
-                        val workoutExerciseIds = sameExercise.map { it.id }.toSet()
-                        val currentSets = sets.filter { it.workoutExerciseId in workoutExerciseIds }
-                        val priorSets = performance.filter { entry ->
-                            entry.exerciseId == sourceId && entry.workoutStartedAtEpochMs < it.startedAtEpochMs
-                        }.map { entry -> entry.set }
+                        val currentSets = sameExercise.flatMap { setsByExercise[it.id].orEmpty() }
+                        val priorSets = priorByExercise[sourceId].orEmpty().map { entry -> entry.set }
                         bestSets(currentSets).filter { set -> isPersonalRecord(set, priorSets) }
                             .map { set -> "${sameExercise.first().exerciseNameSnapshot}: ${set.description()}" }
                     }
@@ -242,7 +241,7 @@ fun WorkoutDetailScreen(
             LedgerRow(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(exercise.exerciseNameSnapshot, color = Amber, style = MaterialTheme.typography.titleMedium)
-                    val exerciseSets = sets.filter { it.workoutExerciseId == exercise.id }
+                    val exerciseSets = setsByExercise[exercise.id].orEmpty()
                     if (exerciseSets.isEmpty()) Text("No sets logged")
                     exerciseSets.forEachIndexed { index, set ->
                         Text("${index + 1}. ${if (set.hasRequiredValues()) set.description() else "Incomplete draft"}")
@@ -273,5 +272,6 @@ private fun ConfirmDeleteWorkoutDialog(onDismiss: () -> Unit, onConfirm: () -> U
     )
 }
 
-private fun dateLabel(epochMs: Long): String = DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm")
+private val historyDate = DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm")
+private fun dateLabel(epochMs: Long): String = historyDate
     .format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))

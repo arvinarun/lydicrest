@@ -1,5 +1,9 @@
 # Lydicrest
 
+**1.0.0-rc1** is awaiting Android build and device verification. See the [release checklist](docs/V1_READINESS.md).
+
+During a workout, search by exercise or target. After completing a set, **Repeat last set** records a new set with the same values. Use **Add set** for a blank entry. Check the draft count before finishing. Backup files contain unencrypted personal data and should be stored privately.
+
 Lydicrest is a local-first Android workout tracker. The current source contains the agreed 111-set exercise catalog, workout selection, persistent sessions, focused exercise entry with saved completion, weekly progress, history, editable bodyweight entries, an editable exercise library, CSV/XLSX exports, and full JSON backup/restore. Completed workouts can be edited or deleted. During a workout, a Previous tab opens history; focused exercise entry shows recent sessions and best logged sets. The progress screen shows exercise history and selectable month totals; workout summaries show simple personal records.
 
 ## Open and build

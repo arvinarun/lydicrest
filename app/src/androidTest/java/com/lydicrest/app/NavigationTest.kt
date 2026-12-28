@@ -143,6 +143,10 @@ class NavigationTest {
         awaitText("+ Exercise")
         ui.onNodeWithText("Current").assertIsSelected()
         tap("+ Exercise")
+        awaitText("Find exercise")
+        ui.onNode(hasSetTextAction()).performTextInput("no matches")
+        awaitText("No matching exercises.")
+        tap("Clear")
         awaitText("Weighted dips")
         ui.onNode(hasText("Weighted dips") and hasClickAction()).performClick()
         awaitText("← Exercises")
@@ -153,6 +157,11 @@ class NavigationTest {
         scrollTo("Reps")
         ui.onNodeWithText("Reps").performTextInput("8")
         ui.waitUntil(6000) { runBlocking { db.dao().allLoggedSets().singleOrNull()?.completedAtEpochMs ?: 0L } > 0 }
+        val repeat = hasText("Repeat last set", substring = true) and hasClickAction()
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(repeat)
+        ui.onNode(repeat).performClick()
+        ui.waitUntil(6000) { runBlocking { db.dao().allLoggedSets().size == 2 } }
+        Assert.assertTrue(runBlocking { db.dao().allLoggedSets().all { it.reps == 8 && it.weightValue == 15.0 } })
         scrollTo("Complete exercise")
         tap("Complete exercise")
         scrollTo("✓ Done")

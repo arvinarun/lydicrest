@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -40,7 +39,7 @@ internal val measurementTypes = listOf(
 
 @Composable
 fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
-    val scope = rememberCoroutineScope()
+    val scope = LocalWriteScope.current
     val defaultUnit = LocalDefaultWeightUnit.current
     var type by remember(set.id) { mutableStateOf(set.measurementType) }
     var expanded by remember(set.id) { mutableStateOf(false) }
@@ -85,7 +84,7 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             measurementTypes.forEach { (code, label) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = {
+                DropdownMenuItem(text = { Text(if (code == type) "✓  $label" else label) }, onClick = {
                     expanded = false
                     if (type != code) {
                         if (listOf(weightText, repsText, durationText, machineValue).any { it.isNotBlank() })
@@ -148,6 +147,7 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
             OutlinedTextField(
                 value = repsText,
                 isError = repsText.toIntOrNull() == 0,
+                supportingText = if (repsText.toIntOrNull() == 0) { { Text("Enter at least one rep") } } else null,
                 onValueChange = { text ->
                     if (text.isEmpty() || (text.toIntOrNull() ?: -1) >= 0) {
                         repsText = text
@@ -164,6 +164,7 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
             OutlinedTextField(
                 value = durationText,
                 isError = durationText.toIntOrNull() == 0,
+                supportingText = if (durationText.toIntOrNull() == 0) { { Text("Enter at least one second") } } else null,
                 onValueChange = { text ->
                     if (text.isEmpty() || (text.toIntOrNull() ?: -1) >= 0) {
                         durationText = text

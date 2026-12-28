@@ -36,24 +36,27 @@ class BackupRepository(private val database: AppDatabase, private val resolver: 
                 defaultWeightUnit = dao.getSettings()?.defaultWeightUnit ?: "kg",
             )
         }
+        validateBackup(data)
         val bytes = encode(data).toString().toByteArray(StandardCharsets.UTF_8)
+        require(bytes.size <= 50_000_000) { "Backup exceeds the 50 MB restore limit" }
         val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open backup destination")
         stream.use { it.write(bytes) }
     }
 
-    suspend fun inspect(uri: Uri): BackupSummary = withContext(Dispatchers.IO) {
+    internal suspend fun inspect(uri: Uri): BackupPreview = withContext(Dispatchers.IO) {
         val data = readValidated(uri)
-        BackupSummary(
+        BackupPreview(data, BackupSummary(
             workouts = data.workouts.size,
             completedSets = data.sets.count { it.completedAtEpochMs > 0 },
             bodyweightEntries = data.bodyweight.size,
             exercises = data.exercises.size,
             hasActiveWorkout = data.workouts.any { it.finishedAtEpochMs == null },
-        )
+        ))
     }
 
-    suspend fun restoreReplacingAll(uri: Uri) = withContext(Dispatchers.IO) {
-        val data = readValidated(uri)
+    internal suspend fun restoreReplacingAll(preview: BackupPreview) = withContext(Dispatchers.IO) {
+        // Only restore the exact snapshot approved in the confirmation dialog.
+        val data = preview.data
         val dao = database.dao()
         database.withTransaction {
             dao.clearLoggedSets()
@@ -96,6 +99,8 @@ class BackupRepository(private val database: AppDatabase, private val resolver: 
         return data
     }
 }
+
+internal class BackupPreview(val data: BackupData, val summary: BackupSummary)
 
 data class BackupSummary(
     val workouts: Int,
@@ -211,8 +216,8 @@ private fun decode(root: JSONObject): BackupData {
 internal fun validateBackup(data: BackupData) {
     require(data.defaultWeightUnit == "kg" || data.defaultWeightUnit == "lb")
     require(data.groups.isNotEmpty()) { "Backup has no muscle groups" }
-    fun <T> unique(items: List<T>, id: (T) -> String) = require(items.map(id).distinct().size == items.size) {
-        "Backup contains duplicate IDs"
+    fun <T> unique(items: List<T>, id: (T) -> String) = require(items.all { id(it).isNotBlank() } && items.map(id).distinct().size == items.size) {
+        "Backup contains blank or duplicate IDs"
     }
     unique(data.groups) { it.id }
     unique(data.categories) { it.id }
@@ -229,7 +234,17 @@ internal fun validateBackup(data: BackupData) {
     require(data.categories.all { it.muscleGroupId in groupIds && it.weeklyMinimum >= 0 })
     require(data.exercises.all { it.categoryId in categoryIds })
     require(data.workoutGroups.all { it.workoutId in workoutIds && it.muscleGroupId in groupIds })
-    require(data.workoutExercises.all { it.workoutId in workoutIds })
+    val selections = data.workoutGroups.map { it.workoutId to it.muscleGroupId }.toSet()
+    val formats = setOf("WEIGHT_REPS", "ADDED_WEIGHT_REPS", "WEIGHT_TIME", "PIN_REPS", "PIN_TIME", "REPS_ONLY", "TIME_ONLY")
+    require(data.exercises.all { it.defaultMeasurement in formats } && data.sets.all { it.measurementType in formats }) {
+        "Unknown exercise format"
+    }
+    require(data.workoutExercises.all { (it.workoutId to it.muscleGroupIdSnapshot) in selections }) {
+        "Workout contains an exercise outside its selected groups"
+    }
+    require(data.workouts.filter { it.finishedAtEpochMs == null }.all { active ->
+        data.workoutGroups.any { it.workoutId == active.id }
+    }) { "Active workout has no selected groups" }
     require(data.workoutExercises.all { it.completedAtEpochMs >= 0 })
     require(data.sets.all { it.workoutExerciseId in workoutExerciseIds })
     require(data.workouts.all { it.startedAtEpochMs > 0 && it.elapsedBeforeRunMs >= 0 &&

@@ -7,6 +7,8 @@ import androidx.compose.ui.text.font.FontFamily
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -85,7 +87,7 @@ fun GroupSelectionScreen(
             val toggle = {
                 selected = ArrayList(if (group.id in selected) selected - group.id else selected + group.id)
             }
-            LedgerRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clickable { toggle() }) {
+            LedgerRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).toggleable(position >= 0, role = Role.Checkbox) { toggle() }) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -101,7 +103,7 @@ fun GroupSelectionScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (position >= 0) Text("#${position + 1}", color = Latte)
-                        Checkbox(checked = position >= 0, onCheckedChange = { toggle() })
+                        Checkbox(checked = position >= 0, onCheckedChange = null)
                     }
                 }
             }
@@ -131,10 +133,10 @@ fun ActiveWorkoutScreen(
         .collectAsState(initial = emptyList())
     val priorChoices by remember(workout.id) { dao.observePriorChoices(workout.startedAtEpochMs) }
         .collectAsState(initial = emptyList())
-    val lastPickedByCategory = priorChoices.distinctBy { it.categoryId }
-        .associate { it.categoryId to it.exerciseId }
+    val lastPickedByCategory = remember(priorChoices) {
+        priorChoices.distinctBy { it.categoryId }.associate { it.categoryId to it.exerciseId }
+    }
     val scope = rememberCoroutineScope()
-    var now by remember(workout.id) { mutableLongStateOf(System.currentTimeMillis()) }
     var addForGroup by remember { mutableStateOf<String?>(null) }
     var confirmFinish by remember { mutableStateOf(false) }
     var selectedExerciseId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
@@ -147,15 +149,8 @@ fun ActiveWorkoutScreen(
     BackHandler(enabled = showPrevious && previousWorkoutId == null) { showPrevious = false }
     BackHandler(enabled = previousWorkoutId != null) { previousWorkoutId = null }
 
-    LaunchedEffect(workout.id, workout.timerRunning, editingCompleted) {
-        if (workout.timerRunning && !editingCompleted) {
-            while (true) {
-                now = System.currentTimeMillis()
-                delay(1000)
-            }
-        }
-    }
 
+    val setsByExercise = remember(loggedSets) { loggedSets.groupBy { it.workoutExerciseId } }
     val orderedGroups = workoutGroups.mapNotNull { selected ->
         groups.firstOrNull { it.id == selected.muscleGroupId }
     }
@@ -184,10 +179,10 @@ fun ActiveWorkoutScreen(
     } else if (focusedExercise != null) {
         ExerciseEntryScreen(
             item = focusedExercise,
-            sets = loggedSets.filter { it.workoutExerciseId == focusedExercise.id },
+            sets = setsByExercise[focusedExercise.id].orEmpty(),
             defaultMeasurement = exercises.firstOrNull { it.id == focusedExercise.exerciseIdSnapshot }?.defaultMeasurement
                 ?: "WEIGHT_REPS",
-            workoutElapsedMs = workout.elapsedAt(now),
+            workout = workout,
             workoutStartEpochMs = workout.startedAtEpochMs,
             database = database,
             repository = repository,
@@ -209,7 +204,7 @@ fun ActiveWorkoutScreen(
                     else -> "Workout paused"
                 })
                 if (!editingCompleted) SessionTabs(previous = false, position = { tabPosition.value }) { showPrevious = true }
-                Text(formatDuration(workout.elapsedAt(now)), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.headlineLarge)
+                SessionClock(workout, compact = false)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (editingCompleted) {
                         FluidTextButton(onClick = { onFinished(workout.id) }) { Text("Done") }
@@ -249,7 +244,7 @@ fun ActiveWorkoutScreen(
             items(workoutExercises.filter { it.muscleGroupIdSnapshot == group.id }, key = { it.id }) { item ->
                 WorkoutExerciseRow(
                     item = item,
-                    sets = loggedSets.filter { it.workoutExerciseId == item.id },
+                    sets = setsByExercise[item.id].orEmpty(),
                     onOpen = { selectedExerciseId = item.id },
                 )
             }
@@ -258,29 +253,46 @@ fun ActiveWorkoutScreen(
 
     if (addForGroup != null) {
         val groupId = addForGroup!!
+        var query by rememberSaveable(groupId) { mutableStateOf("") }
+        val options = remember(exercises, categories, groupId, query) {
+            val targets = categories.filter { it.muscleGroupId == groupId }.associateBy { it.id }
+            val term = query.trim()
+            exercises.filter { exercise ->
+                val target = targets[exercise.categoryId]
+                target != null && (exercise.name.contains(term, true) || target.name.contains(term, true))
+            }.groupBy { it.categoryId }
+        }
         AlertDialog(
             onDismissRequest = { addForGroup = null },
             title = { Text(groups.firstOrNull { it.id == groupId }?.name ?: "Add exercise") },
             text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                    categories.filter { it.muscleGroupId == groupId }.forEach { category ->
-                        item(key = category.id) {
-                            Column {
-                                Text(category.name, style = MaterialTheme.typography.titleSmall)
-                                ProgressIndicator(weeklyCounts[category.id] ?: 0, category.weeklyMinimum)
-                            }
-                        }
-                        items(exercises.filter { it.categoryId == category.id }, key = { it.id }) { exercise ->
-                            FluidTextButton(onClick = {
-                                addForGroup = null
-                                scope.launch {
-                                    selectedExerciseId = repository.addExercise(workout.id, exercise.id)
-                                }
-                            }) {
+                Column {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Find exercise") },
+                        trailingIcon = { if (query.isNotEmpty()) FluidTextButton({ query = "" }) { Text("Clear") } }
+                    )
+                    if (options.isEmpty()) Text(if (query.isBlank()) "Add exercises in Library." else "No matching exercises.")
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        categories.filter { it.id in options }.forEach { category ->
+                            item(key = category.id) {
                                 Column {
-                                    Text(exercise.name)
-                                    if (lastPickedByCategory[category.id] == exercise.id) {
-                                        Text("Picked last time", style = MaterialTheme.typography.labelSmall)
+                                    Text(category.name, style = MaterialTheme.typography.titleSmall)
+                                    ProgressIndicator(weeklyCounts[category.id] ?: 0, category.weeklyMinimum)
+                                }
+                            }
+                            items(options[category.id].orEmpty(), key = { it.id }) { exercise ->
+                                FluidTextButton(onClick = {
+                                    addForGroup = null
+                                    scope.launch {
+                                        selectedExerciseId = repository.addExercise(workout.id, exercise.id)
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(exercise.name)
+                                        if (lastPickedByCategory[category.id] == exercise.id) {
+                                            Text("Picked last time", style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
                                 }
                             }
@@ -296,7 +308,14 @@ fun ActiveWorkoutScreen(
         AlertDialog(
             onDismissRequest = { confirmFinish = false },
             title = { Text("Finish workout?") },
-            text = { Text("The workout and its sets will stay in your history.") },
+            text = {
+                val drafts = loggedSets.count { !it.hasRequiredValues() }
+                Text(when {
+                    loggedSets.isEmpty() -> "This workout has no sets. Save it to history anyway?"
+                    drafts > 0 -> "$drafts unfinished sets will stay in history as drafts. They won’t count toward targets."
+                    else -> "The workout and its sets will stay in your history."
+                })
+            },
             confirmButton = {
                 FluidTextButton(onClick = {
                     confirmFinish = false
@@ -333,7 +352,7 @@ private fun ExerciseEntryScreen(
     item: WorkoutExercise,
     sets: List<LoggedSet>,
     defaultMeasurement: String,
-    workoutElapsedMs: Long,
+    workout: Workout,
     workoutStartEpochMs: Long,
     database: AppDatabase,
     repository: WorkoutRepository,
@@ -341,6 +360,8 @@ private fun ExerciseEntryScreen(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    var setNotice by remember(item.id) { mutableStateOf("") }
+    var adding by remember(item.id) { mutableStateOf(false) }
     var confirmRemove by remember(item.id) { mutableStateOf(false) }
     var showStats by rememberSaveable(item.id) { mutableStateOf(false) }
     var editingSet by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
@@ -353,7 +374,7 @@ private fun ExerciseEntryScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     FluidTextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("← Exercises") }
-                    Text(formatDuration(workoutElapsedMs), color = Amber, fontFamily = FontFamily.Monospace)
+                    SessionClock(workout, compact = true)
                 }
                 Caption(item.categoryNameSnapshot)
                 Text(item.exerciseNameSnapshot, style = MaterialTheme.typography.headlineMedium)
@@ -407,13 +428,35 @@ private fun ExerciseEntryScreen(
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FluidOutlinedButton(onClick = { editingSet = null; scope.launch { repository.addSet(item.id, defaultMeasurement) } },
-                    modifier = Modifier.fillMaxWidth()) { Text(if (sets.isEmpty()) "+  Add first set" else "+  Add set") }
+                val last = sets.lastOrNull()
+                fun append(source: LoggedSet?) {
+                    if (adding) return
+                    adding = true
+                    setNotice = ""
+                    editingSet = null
+                    scope.launch {
+                        try {
+                            if (source == null) repository.addSet(item.id, defaultMeasurement)
+                            else if (!repository.repeatSet(item.id, source)) {
+                                setNotice = "The set changed. Check the latest values before repeating."
+                            }
+                        } finally { adding = false }
+                    }
+                }
+                if (setNotice.isNotEmpty()) Text(setNotice, color = Latte)
+                FluidOutlinedButton({ append(null) }, Modifier.fillMaxWidth(), enabled = !adding) {
+                    Text(if (last == null) "+  Add first set" else "+  Add set")
+                }
+                if (last != null && last.completedAtEpochMs > 0 && last.hasRequiredValues()) {
+                    FluidTextButton({ append(last) }, Modifier.fillMaxWidth(), enabled = !adding) {
+                        Text("Repeat last set · ${last.description()}")
+                    }
+                }
                 FluidButton(onClick = {
                     scope.launch {
                         if (repository.setExerciseCompleted(item.id, true)) onBack()
                     }
-                }, enabled = canCompleteExercise(sets),
+                }, enabled = !adding && canCompleteExercise(sets),
                     modifier = Modifier.fillMaxWidth()) { Text("Complete exercise") }
                 if (sets.any { !it.hasRequiredValues() }) Text("Finish every set before completing this exercise.")
                 FluidTextButton(onClick = {
@@ -437,6 +480,20 @@ private fun ExerciseEntryScreen(
             dismissButton = { FluidTextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun SessionClock(workout: Workout, compact: Boolean) {
+    var now by remember(workout.id, workout.timerRunning) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(workout.id, workout.timerRunning) {
+        while (workout.timerRunning && workout.finishedAtEpochMs == null) {
+            now = System.currentTimeMillis()
+            delay(1000L - workout.elapsedAt(now).coerceAtLeast(0L) % 1000L)
+        }
+    }
+    Text(formatDuration(workout.elapsedAt(now)), fontFamily = FontFamily.Monospace,
+        color = if (compact) Amber else Oat,
+        style = if (compact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.headlineLarge)
 }
 
 fun formatDuration(elapsedMs: Long): String {
