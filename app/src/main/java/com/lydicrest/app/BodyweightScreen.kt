@@ -1,7 +1,6 @@
 package com.lydicrest.app
 
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.animation.AnimatedVisibility
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -143,7 +142,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                         editUnit = entry.weightUnit
                         editDateText = Instant.ofEpochMilli(entry.recordedAtEpochMs).atZone(ZoneId.systemDefault()).toLocalDate().toString()
                     }) { Text(if (editing) "Cancel" else "Edit") }
-                    AnimatedVisibility(editing) {
+                    SummitReveal(editing) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = editText,

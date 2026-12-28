@@ -2,6 +2,8 @@ package com.lydicrest.app
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,16 +22,17 @@ internal val glide = CubicBezierEasing(.2f, .72f, .26f, 1f)
 private fun Modifier.pressDepth(source: MutableInteractionSource): Modifier {
     val down by source.collectIsPressedAsState()
     val over by source.collectIsHoveredAsState()
+    val focused by source.collectIsFocusedAsState()
     val depth = animateFloatAsState(
         when { down -> 1f; over -> -.24f; else -> 0f },
-        tween(if (down) 45 else 120, easing = glide), label = "Button depth"
+        tween(if (down) SummitFinish.Down else SummitFinish.Up, easing = glide), label = "Button depth"
     )
     return graphicsLayer {
         val amount = depth.value
         scaleX = 1f - .018f * amount
         scaleY = 1f - .025f * amount
         translationY = .8.dp.toPx() * amount
-    }
+    }.then(if (focused) Modifier.border(2.dp, Cream, RoundedCornerShape(50)) else Modifier)
 }
 
 @Composable
@@ -38,8 +41,9 @@ internal fun FluidButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
-    Button(onClick, modifier.pressDepth(source), enabled = enabled,
-        colors = ButtonDefaults.buttonColors(containerColor = Mocha, contentColor = Cream),
+    val finish = if (enabled) Modifier.summitSurface(SummitFinish.primary, 999, .21f) else Modifier
+    Button(onClick, modifier.pressDepth(source).then(finish), enabled = enabled,
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Cream),
         interactionSource = source, content = content)
 }
 

@@ -38,4 +38,25 @@ class MotionTest {
         button.performTouchInput { click() }
         ui.runOnIdle { check(count == 1) }
     }
+
+    @Test fun muscleHeaderAcceptsReversalBeforeExpansionFinishes() {
+        ui.mainClock.autoAdvance = false
+        var open by mutableStateOf(false)
+        ui.setContent {
+            MuscleSection("chest", "Chest", open, { open = !open }, {}) {
+                Text("Weighted dips")
+            }
+        }
+        val header = ui.onNodeWithText("Chest")
+        header.performClick()
+        ui.mainClock.advanceTimeBy(64)
+        header.assert(hasStateDescription("Expanded"))
+        header.performClick()
+        ui.mainClock.advanceTimeBy(240)
+        header.assert(hasStateDescription("Collapsed"))
+        ui.onNodeWithText("Weighted dips").assertDoesNotExist()
+        header.performClick()
+        ui.mainClock.advanceTimeBy(240)
+        ui.onNodeWithText("Weighted dips").assertIsDisplayed()
+    }
 }

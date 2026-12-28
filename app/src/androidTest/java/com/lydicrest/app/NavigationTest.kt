@@ -157,6 +157,17 @@ class NavigationTest {
         scrollTo("Reps")
         ui.onNodeWithText("Reps").performTextInput("8")
         ui.waitUntil(6000) { runBlocking { db.dao().allLoggedSets().singleOrNull()?.completedAtEpochMs ?: 0L } > 0 }
+        scrollTo("Added weight + reps")
+        tap("Added weight + reps")
+        ui.onNode(hasText("Added weight + reps") and isSelected()).assertExists()
+        tap("Reps only")
+        awaitText("Change set format?")
+        tap("Cancel")
+        awaitText("Additional weight (kg)")
+        Assert.assertTrue(runBlocking {
+            val saved = db.dao().allLoggedSets().single()
+            saved.measurementType == "ADDED_WEIGHT_REPS" && saved.reps == 8 && saved.weightValue == 15.0
+        })
         val repeat = hasText("Repeat last set", substring = true) and hasClickAction()
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(repeat)
         ui.onNode(repeat).performClick()

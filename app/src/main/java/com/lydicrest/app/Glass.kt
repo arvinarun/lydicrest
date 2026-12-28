@@ -22,10 +22,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 private val rail = Color(0xFF0C0D0F)
-private val dockSurface = Color(0xFF363230)
 private val dockSelection = Color(0xFF1D1A19)
 private val dockAccent = Color(0xFFC69C78)
-private val inactive = Color(0xFFB0AAA6)
+private val inactive = Mist
 
 @Composable
 internal fun Crest(modifier: Modifier = Modifier, tint: Color = Color.Unspecified) {
@@ -39,11 +38,13 @@ internal fun TabRail(
     icon: (@Composable (Int, Color) -> Unit)? = null
 ) {
     val position = animateFloatAsState(if (sharedPosition == null) selected.toFloat() else 0f,
-        tween(155, easing = glide), label = "Selected tab")
+        tween(SummitFinish.Tab, easing = glide), label = "Selected tab")
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val isDock = icon != null
     val accent = if (isDock) dockAccent else Amber
-    Box(modifier.clip(RoundedCornerShape(20.dp)).background(if (isDock) dockSurface else rail).padding(horizontal = 4.dp, vertical = 3.dp)) {
+    val surface = if (isDock) Modifier.summitSurface(SummitFinish.dock, 20, .19f)
+        else Modifier.background(rail)
+    Box(modifier.clip(RoundedCornerShape(20.dp)).then(surface).padding(4.dp)) {
         // Move the selected surface and accent together without shifting the hit areas.
         Box(Modifier.matchParentSize()) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(1f / labels.size)
@@ -60,18 +61,23 @@ internal fun TabRail(
                 val source = remember { MutableInteractionSource() }
                 val held by source.collectIsPressedAsState()
                 val hover by source.collectIsHoveredAsState()
-                val scale = animateFloatAsState(if (held) .975f else 1f, tween(if (held) 45 else 105, easing = glide), label = "Press")
+                val focused by source.collectIsFocusedAsState()
+                val scale = animateFloatAsState(if (held) .975f else 1f, tween(if (held) SummitFinish.Down else 105, easing = glide), label = "Press")
                 val active = selected == index
-                val tint = if (active && isDock) dockAccent else if (active) Latte else inactive
+                val tint by androidx.compose.animation.animateColorAsState(
+                    if (active && isDock) Amber else if (active) Latte else inactive,
+                    tween(120, easing = glide), label = "Tab tint"
+                )
                 Column(Modifier.weight(1f).graphicsLayer { scaleX = scale.value; scaleY = scale.value }
                     .clip(RoundedCornerShape(15.dp))
+                    .then(if (focused) Modifier.border(2.dp, Amber, RoundedCornerShape(15.dp)) else Modifier)
                     .background(if (hover) Color(0x0EFFFFFF) else Color.Transparent)
                     .selectable(active, interactionSource = source, indication = LocalIndication.current,
                         role = Role.Tab, onClick = { if (!active) select(index) })
                     .heightIn(min = 48.dp).padding(vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-                    icon?.invoke(index, if (active) accent else tint)
+                    icon?.invoke(index, tint)
                     Text(label, color = tint, style = if (icon == null) MaterialTheme.typography.labelLarge
                         else MaterialTheme.typography.labelMedium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)

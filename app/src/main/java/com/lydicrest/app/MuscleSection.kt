@@ -1,7 +1,6 @@
 package com.lydicrest.app
 
 import androidx.compose.animation.core.*
-import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +18,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun Chevron(open: Boolean) {
-    val angle = animateFloatAsState(if (open) 180f else 0f, tween(165, easing = glide), label = "Disclosure")
+    val angle = animateFloatAsState(if (open) 180f else 0f, tween(SummitFinish.Tab, easing = glide), label = "Disclosure")
     Canvas(Modifier.size(22.dp).graphicsLayer { rotationZ = angle.value }) {
         val u = size.width / 22
         drawLine(Latte, Offset(6*u, 9*u), Offset(11*u, 14*u), 1.7f*u, StrokeCap.Round)
@@ -86,9 +85,7 @@ internal fun MuscleSection(
             }
             Chevron(expanded)
         }
-        AnimatedVisibility(expanded,
-            enter = fadeIn(tween(95)) + expandVertically(tween(180, easing = glide)),
-            exit = fadeOut(tween(65)) + shrinkVertically(tween(140, easing = glide))) {
+        SummitReveal(expanded) {
             Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
         }

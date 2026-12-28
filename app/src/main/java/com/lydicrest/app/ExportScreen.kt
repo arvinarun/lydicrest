@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -131,7 +130,7 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
         }
     }
 
-    if (busy && confirmLeave) AlertDialog(
+    if (busy && confirmLeave) SummitDialog(
         onDismissRequest = { confirmLeave = false },
         title = { Text("Leave during transfer?") },
         text = { Text("Leaving can interrupt the transfer. An unfinished export may be incomplete.") },
@@ -140,7 +139,7 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
     )
     preview?.let { snapshot ->
         val summary = snapshot.summary
-        AlertDialog(
+        SummitDialog(
             onDismissRequest = { preview = null },
             title = { Text("Replace all local data?") },
             text = {

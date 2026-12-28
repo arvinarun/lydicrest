@@ -17,10 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -160,7 +157,7 @@ private fun CategoryEditorDialog(
     var groupMenu by remember(draft) { mutableStateOf(false) }
     val minimum = minimumText.toIntOrNull()
 
-    AlertDialog(
+    SummitDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (draft.existing == null) "Add weekly target" else "Edit weekly target") },
         text = {
@@ -180,9 +177,9 @@ private fun CategoryEditorDialog(
                         Text("Group: ${groups.firstOrNull { it.id == groupId }?.name ?: groupId}")
                         Chevron(groupMenu)
                     }
-                    DropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
+                    SummitMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
                         groups.forEach { group ->
-                            DropdownMenuItem(text = { Text(if (group.id == groupId) "✓  ${group.name}" else group.name) }, onClick = {
+                            SummitMenuItem(group.name, group.id == groupId, onClick = {
                                 groupId = group.id
                                 groupMenu = false
                             })
@@ -217,7 +214,7 @@ private fun ExerciseEditorDialog(
     var categoryMenu by remember(draft) { mutableStateOf(false) }
     var measurementMenu by remember(draft) { mutableStateOf(false) }
 
-    AlertDialog(
+    SummitDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (draft.existing == null) "Add exercise" else "Edit exercise") },
         text = {
@@ -228,10 +225,10 @@ private fun ExerciseEditorDialog(
                         Text("Target: ${categories.firstOrNull { it.id == categoryId }?.name ?: "Choose"}")
                         Chevron(categoryMenu)
                     }
-                    DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                    SummitMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
                         categories.forEach { category ->
                             val groupName = groups.firstOrNull { it.id == category.muscleGroupId }?.name ?: category.muscleGroupId
-                            DropdownMenuItem(text = { Text((if (category.id == categoryId) "✓  " else "") + "$groupName · ${category.name}") }, onClick = {
+                            SummitMenuItem("$groupName · ${category.name}", category.id == categoryId, onClick = {
                                 categoryId = category.id
                                 categoryMenu = false
                             })
@@ -243,9 +240,9 @@ private fun ExerciseEditorDialog(
                         Text("Set format: ${measurementTypes.firstOrNull { it.first == measurement }?.second ?: measurement}")
                         Chevron(measurementMenu)
                     }
-                    DropdownMenu(expanded = measurementMenu, onDismissRequest = { measurementMenu = false }) {
+                    SummitMenu(expanded = measurementMenu, onDismissRequest = { measurementMenu = false }) {
                         measurementTypes.forEach { (code, label) ->
-                            DropdownMenuItem(text = { Text(if (code == measurement) "✓  $label" else label) }, onClick = {
+                            SummitMenuItem(label, code == measurement, onClick = {
                                 measurement = code
                                 measurementMenu = false
                             })

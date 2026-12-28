@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -142,7 +141,7 @@ fun ActiveWorkoutScreen(
     var selectedExerciseId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     var showPrevious by rememberSaveable(workout.id) { mutableStateOf(false) }
     val tabPosition = androidx.compose.animation.core.animateFloatAsState(
-        if (showPrevious) 1f else 0f, androidx.compose.animation.core.tween(155, easing = glide), label = "Session tab"
+        if (showPrevious) 1f else 0f, androidx.compose.animation.core.tween(SummitFinish.Tab, easing = glide), label = "Session tab"
     )
     var previousWorkoutId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     BackHandler(enabled = selectedExerciseId != null) { selectedExerciseId = null }
@@ -262,7 +261,7 @@ fun ActiveWorkoutScreen(
                 target != null && (exercise.name.contains(term, true) || target.name.contains(term, true))
             }.groupBy { it.categoryId }
         }
-        AlertDialog(
+        SummitDialog(
             onDismissRequest = { addForGroup = null },
             title = { Text(groups.firstOrNull { it.id == groupId }?.name ?: "Add exercise") },
             text = {
@@ -305,7 +304,7 @@ fun ActiveWorkoutScreen(
     }
 
     if (confirmFinish) {
-        AlertDialog(
+        SummitDialog(
             onDismissRequest = { confirmFinish = false },
             title = { Text("Finish workout?") },
             text = {
@@ -395,16 +394,18 @@ private fun ExerciseEntryScreen(
                         Text(if (showStats) "Hide comparison" else "Compare sessions")
                         Chevron(showStats)
                     }
-                    if (showStats) {
-                    val best = bestSets(priorPerformance.map { it.set }).take(3)
-                    if (best.isNotEmpty()) Text("Best · ${best.joinToString("  /  ") { it.description() }}",
-                        style = MaterialTheme.typography.bodySmall)
-                    priorPerformance.groupBy { it.workoutId }.values.take(3).forEach { session ->
-                        val date = DateTimeFormatter.ofPattern("d MMM yyyy").format(
-                            Instant.ofEpochMilli(session.first().workoutStartedAtEpochMs).atZone(ZoneId.systemDefault()))
-                        Text("$date · ${session.joinToString("  /  ") { it.set.description() }}",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
+                    SummitReveal(showStats) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val best = bestSets(priorPerformance.map { it.set }).take(3)
+                            if (best.isNotEmpty()) Text("Best · ${best.joinToString("  /  ") { it.description() }}",
+                                style = MaterialTheme.typography.bodySmall)
+                            priorPerformance.groupBy { it.workoutId }.values.take(3).forEach { session ->
+                                val date = DateTimeFormatter.ofPattern("d MMM yyyy").format(
+                                    Instant.ofEpochMilli(session.first().workoutStartedAtEpochMs).atZone(ZoneId.systemDefault()))
+                                Text("$date · ${session.joinToString("  /  ") { it.set.description() }}",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
             }
@@ -467,7 +468,7 @@ private fun ExerciseEntryScreen(
         }
     }
     if (confirmRemove) {
-        AlertDialog(
+        SummitDialog(
             onDismissRequest = { confirmRemove = false },
             title = { Text("Remove exercise and sets?") },
             text = { Text("This removes ${sets.size} logged sets from this workout.") },

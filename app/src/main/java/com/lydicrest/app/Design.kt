@@ -56,21 +56,18 @@ internal val typeScale = Typography(
     bodyLarge = base.bodyLarge.copy(letterSpacing = 0.sp, lineHeight = 24.sp),
     bodyMedium = base.bodyMedium.copy(letterSpacing = 0.1.sp, lineHeight = 21.sp),
     bodySmall = base.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.12.sp),
-    labelMedium = base.labelMedium.copy(letterSpacing = 0.2.sp),
+    labelMedium = base.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.2.sp),
     labelLarge = base.labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
 )
 internal val forms = Shapes(
-    extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(14.dp),
+    extraSmall = RoundedCornerShape(14.dp), small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
 internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().background(
-        Brush.verticalGradient(listOf(Color(0x902B2B2F), Color(0x52232326))),
-        RoundedCornerShape(24.dp)
-    ), content = content)
+    Column(modifier.fillMaxWidth().summitSurface(SummitFinish.panel), content = content)
 }
 
 @Composable
@@ -84,7 +81,7 @@ internal fun LedgerRow(modifier: Modifier = Modifier, content: @Composable Colum
 @Composable
 internal fun Caption(label: String) {
     Text(label.uppercase(), color = Latte, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium,
-        letterSpacing = 1.sp, style = MaterialTheme.typography.labelMedium)
+        fontSize = 11.sp, letterSpacing = 1.sp, style = MaterialTheme.typography.labelMedium)
 }
 
 @Composable

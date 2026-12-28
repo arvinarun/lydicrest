@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -126,7 +125,7 @@ fun WorkoutHistoryScreen(
             }
         },
     )
-    if (confirmRemoveSamples) AlertDialog(
+    if (confirmRemoveSamples) SummitDialog(
         onDismissRequest = { confirmRemoveSamples = false },
         title = { Text("Remove sample workouts?") },
         text = { Text("This removes all labeled sample workouts and their sets. Your other workouts stay in history.") },
@@ -263,7 +262,7 @@ fun WorkoutDetailScreen(
 
 @Composable
 private fun ConfirmDeleteWorkoutDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
+    SummitDialog(
         onDismissRequest = onDismiss,
         title = { Text("Delete this workout?") },
         text = { Text("This permanently removes its exercises and sets. Weekly progress and records will update.") },

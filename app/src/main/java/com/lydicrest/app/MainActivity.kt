@@ -121,7 +121,7 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
                         Crest(Modifier.size(30.dp), Cream)
                         Spacer(Modifier.weight(1f))
                         if (page == Page.Home && activeWorkout == null) {
-                            FluidTextButton({ page = Page.Settings }, Modifier.background(Color(0xFF29282A), RoundedCornerShape(24.dp))) {
+                            FluidTextButton({ page = Page.Settings }, Modifier.summitSurface(SummitFinish.settings, 24, .16f)) {
                                 Text("Settings", color = Cream)
                             }
                         }

@@ -1,15 +1,12 @@
 package com.lydicrest.app
 
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.Box
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -63,7 +60,7 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
     }
     pending?.let { action ->
         val remove = action == "remove"
-        AlertDialog(onDismissRequest = { pending = null },
+        SummitDialog(onDismissRequest = { pending = null },
             title = { Text(if (remove) "Remove set $number?" else "Change set format?") },
             text = { Text("This clears the values for set $number.") },
             confirmButton = { FluidTextButton({
@@ -82,9 +79,9 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
             Text(measurementTypes.firstOrNull { it.first == type }?.second ?: "Choose measurement")
             Chevron(expanded)
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        SummitMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             measurementTypes.forEach { (code, label) ->
-                DropdownMenuItem(text = { Text(if (code == type) "✓  $label" else label) }, onClick = {
+                SummitMenuItem(label, code == type, onClick = {
                     expanded = false
                     if (type != code) {
                         if (listOf(weightText, repsText, durationText, machineValue).any { it.isNotBlank() })
