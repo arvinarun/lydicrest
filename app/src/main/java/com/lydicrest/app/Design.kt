@@ -3,104 +3,146 @@ package com.lydicrest.app
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.activity.compose.BackHandler
+import com.lydicrest.app.data.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.*
+import java.time.format.DateTimeFormatter
 
-import kotlin.math.*
-
-internal val Amber = Color(0xFFE4B88C)
-internal val Latte = Color(0xFFE8CDB1)
-internal val Mist = Color(0xFFC9BEB6)
-internal val Ink = Color(0xFF131416)
-internal val Oat = Color(0xFFE1D2C2)
-internal val Mocha = Color(0xFF68594F)
-internal val Cream = Color(0xFFFFF5E9)
+internal val Ink = Color(0xfff3f6f9)
+internal val Muted = Color(0xffbfc8cf)
+internal val Action = Color(0xffc4d6e4)
+internal val Slate = Color(0xff506478)
+internal val Blue = Color(0xff9cb3c7)
+internal val Ground = Color(0xff141618)
+internal val SurfaceTone = Color(0xff1e2124)
+internal val Wash = Color(0xff2b2f33)
+internal val Rule = Color(0xff3b4146)
+internal val Track = Color(0xff3c3e41)
+internal val Danger = Color(0xffff9a8f)
+internal val Trail = Color(0xffe0edf5)
+internal val WeeklyFill = Color(0xffa6c1d6)
+internal val Sage = Color(0xffb6d5c4)
+internal val Plum = Color(0xffd8bed5)
 internal val palette = darkColorScheme(
-    primary = Amber, onPrimary = Color(0xFF271608), primaryContainer = Color(0xFF58351F),
-    onPrimaryContainer = Cream, secondary = Latte, onSecondary = Ink,
-    secondaryContainer = Color(0xFF4D3A30), onSecondaryContainer = Cream,
-    tertiary = Color(0xFFE49E73), onTertiary = Ink,
-    tertiaryContainer = Color(0xFF482C23), onTertiaryContainer = Cream,
-    background = Ink, onBackground = Oat,
-    surface = Color(0xFF1B1C1F), surfaceVariant = Color(0xFF39393B),
-    onSurface = Oat, onSurfaceVariant = Mist,
-    surfaceContainerLowest = Ink, surfaceContainerLow = Color(0xFF211F20),
-    surfaceContainer = Color(0xFF262629), surfaceContainerHigh = Color(0xFF302B2A),
-    surfaceContainerHighest = Color(0xFF393332), surfaceTint = Amber,
-    outline = Color(0xFF9C8F84), outlineVariant = Color(0xFF39383A),
-    inverseSurface = Cream, inverseOnSurface = Ink, inversePrimary = Color(0xFF79431C)
+    primary = Action, onPrimary = Ground, secondary = Blue, onSecondary = Ground,
+    background = Ground, onBackground = Ink, surface = SurfaceTone, onSurface = Ink,
+    surfaceVariant = Wash, onSurfaceVariant = Muted, outline = Color(0xff767475),
+    outlineVariant = Rule, error = Danger, scrim = Color(0x99050506)
 )
-private val base = Typography()
-private val editorial = base.headlineLarge.copy(
-    fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
-    fontSize = 34.sp, lineHeight = 41.sp, letterSpacing = (-1).sp
+internal fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal,
+    tracking: Float = -size * .015f, mono: Boolean = false) = TextStyle(
+    fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = tracking.sp,
+    fontFeatureSettings = "tnum", fontFamily = if (mono) FontFamily.Monospace else FontFamily.SansSerif
 )
 internal val typeScale = Typography(
-    headlineLarge = editorial,
-    headlineMedium = editorial.copy(fontSize = 29.sp, lineHeight = 36.sp, letterSpacing = (-0.6).sp),
-    headlineSmall = editorial.copy(fontSize = 24.sp, lineHeight = 31.sp, letterSpacing = (-0.4).sp),
-    titleLarge = base.titleLarge.copy(fontSize = 21.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp),
-    titleMedium = base.titleMedium.copy(fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = (-0.2).sp),
-    bodyLarge = base.bodyLarge.copy(letterSpacing = 0.sp, lineHeight = 24.sp),
-    bodyMedium = base.bodyMedium.copy(letterSpacing = 0.1.sp, lineHeight = 21.sp),
-    bodySmall = base.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.12.sp),
-    labelMedium = base.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.2.sp),
-    labelLarge = base.labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+    headlineLarge = type(36,39,FontWeight.Bold,-1.98f),
+    headlineMedium = type(23,27,FontWeight.Bold,-1.035f),
+    titleLarge = type(18,22,FontWeight.Bold,-.54f),
+    bodyLarge = type(16,23), bodyMedium = type(16,23), bodySmall = type(13,20,FontWeight.Medium,0f),
+    labelLarge = type(15,20,FontWeight.SemiBold), labelSmall = type(11,16,FontWeight.Bold,1.3f,true)
 )
-internal val forms = Shapes(
-    extraSmall = RoundedCornerShape(14.dp), small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
-)
+internal val forms = Shapes(small = RoundedCornerShape(13.dp), medium = RoundedCornerShape(17.dp),
+    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(26.dp))
+internal val gutter: Dp @Composable get() = if (compact) 14.dp else 21.dp
+internal val compact: Boolean @Composable get() = LocalConfiguration.current.screenWidthDp < 366
+internal val largeType: Boolean @Composable get() = LocalDensity.current.fontScale >= 1.3f
+internal val pagePadding: PaddingValues @Composable get() = PaddingValues(start = gutter, end = gutter, bottom = 24.dp)
 
-@Composable
-internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().summitSurface(SummitFinish.panel), content = content)
+@Composable internal fun Heading(title: String, section: String) {
+    Text(section.uppercase(), Modifier.padding(top = 23.dp, bottom = 5.dp), color = Muted, style = typeScale.labelSmall)
+    Text(title, Modifier.padding(bottom = 22.dp), style = typeScale.headlineLarge)
 }
-
-@Composable
-internal fun LedgerRow(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth()) {
-        HorizontalDivider(color = Cream.copy(alpha = .095f))
-        content()
+@Composable internal fun Section(title: String, trailing: String? = null) {
+    Row(Modifier.fillMaxWidth().padding(top = 21.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = typeScale.headlineMedium)
+        if (trailing != null) Small(trailing)
     }
 }
-
-@Composable
-internal fun Caption(label: String) {
-    Text(label.uppercase(), color = Latte, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium,
-        fontSize = 11.sp, letterSpacing = 1.sp, style = MaterialTheme.typography.labelMedium)
+@Composable internal fun Small(value: String, modifier: Modifier = Modifier, color: Color = Muted) {
+    Text(value, modifier, color = color, style = typeScale.bodySmall)
 }
-
-@Composable
-internal fun Heading(title: String, section: String, back: (() -> Unit)? = null) {
-    Column(Modifier.padding(top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (back != null) FluidTextButton(onClick = back) { Text("←  Back") }
-        Caption(section)
-        Text(title, style = MaterialTheme.typography.headlineMedium)
+@Composable internal fun Copy(value: String, error: Boolean = false) {
+    Text(value, Modifier.padding(top = 10.dp, bottom = 16.dp), color = if (error) Danger else Muted)
+}
+@Composable internal fun Panel(modifier: Modifier = Modifier, banner: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(17.dp)
+    Column(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)
+        .then(if (banner) Modifier.clip(shape).highGradient(120,0f to SurfaceTone, .72f to Rule, 1f to Rule)
+            else Modifier.background(Wash, shape))
+        .padding(if (banner) 22.dp else 16.dp), content = content)
+}
+@Composable internal fun Line() = HorizontalDivider(color = Rule)
+@Composable internal fun EmptyNote(title: String, hint: String) {
+    Section(title)
+    Copy(hint)
+}
+@Composable internal fun Actions(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        content = content)
+    Line()
+}
+@Composable internal fun Footer(label: String, enabled: Boolean = true, action: () -> Unit) {
+    Column(Modifier.background(SurfaceTone).arrival(260)) {
+        Line()
+        Primary(label, enabled, Modifier.padding(horizontal = 19.dp, vertical = 9.dp), action)
     }
 }
-
-@Composable
-internal fun EmptyNote(title: String, hint: String) {
-    Panel {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(hint, color = Mist, style = MaterialTheme.typography.bodyMedium)
-        }
+@Composable internal fun Primary(label: String, enabled: Boolean = true, modifier: Modifier = Modifier, action: () -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min = 57.dp).tap(action, enabled, 16, Slate, Blue, 4)
+        .padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = type(17,21,FontWeight.SemiBold))
+        Glyph(5, Ink)
     }
+}
+@Composable internal fun Link(label: String, modifier: Modifier = Modifier, color: Color = Action,
+    icon: Int? = null, soft: Boolean = false, enabled: Boolean = true, endIcon: Int? = null, action: () -> Unit) {
+    Row(modifier.heightIn(min = 48.dp).tap(action, enabled, if (soft) 12 else 0,
+        if (soft) Wash else Color.Transparent).padding(horizontal = if (soft) 17.dp else 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Glyph(icon, color)
+        Text(label, color = color, style = typeScale.labelLarge, modifier = Modifier.weight(1f,false))
+        if (endIcon != null) Glyph(endIcon, color)
+    }
+}
+@Composable internal fun GlyphButton(index: Int, label: String, enabled: Boolean = true, action: () -> Unit) {
+    Box(Modifier.size(48.dp).semantics { contentDescription = label }
+        .tap(action, enabled, 24, if (index == 4) Color(0x09ffffff) else Color.Transparent),
+        contentAlignment = Alignment.Center) { Glyph(index) }
+}
+@Composable internal fun ActionRow(label: String, enabled: Boolean = true, action: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 55.dp).tap(action, enabled), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = typeScale.labelLarge, color = Action)
+        Glyph(5)
+    }
+    Line()
 }
 
 internal enum class Page(val title: String) {
@@ -112,23 +154,22 @@ internal enum class Page(val title: String) {
     }
 }
 
-@Composable
-internal fun WeekDial(done: Int, goal: Int) {
-    val fraction by animateFloatAsState(if (goal > 0) done.toFloat() / goal else 0f, tween(285, easing = glide), label = "Sets")
-    Box(Modifier.size(106.dp).clip(RoundedCornerShape(50))
-        .background(Brush.radialGradient(listOf(Color(0x30201D1D), Color(0x00211815)))),
-        contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val r = size.minDimension / 2
-            repeat(60) { i ->
-                val angle = (i * 6 - 90) * PI / 180
-                val dir = Offset(cos(angle).toFloat(), sin(angle).toFloat())
-                drawCircle(if (i < fraction * 60) Amber else Color(0xFF957961),
-                    r * .033f, center + dir * (r * .94f))
-                if (i < (fraction - 1) * 60) drawCircle(Latte, r * .022f, center + dir * (r * .83f))
-            }
-        }
-        Text(if (goal > 0) "${done.toLong()*100/goal}%" else "—", color = Amber,
-            fontWeight = FontWeight.Medium, fontSize = 18.sp)
+
+@Composable internal fun ActionText(label: String, note: String? = null, action: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min=55.dp).tap(action).padding(vertical=12.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text(label,Modifier.weight(1f),style=typeScale.labelLarge,color=Action)
+        if (note!=null) Small(note)
     }
+    Line()
+}
+
+// Project the rectangle onto the CSS gradient axis so stops hold at any aspect ratio.
+internal fun Modifier.highGradient(angle: Int, vararg stops: Pair<Float, Color>): Modifier = drawWithCache {
+    val radians = Math.toRadians(angle.toDouble())
+    val direction = Offset(kotlin.math.sin(radians).toFloat(), -kotlin.math.cos(radians).toFloat())
+    val half = size.width * kotlin.math.abs(direction.x) / 2 + size.height * kotlin.math.abs(direction.y) / 2
+    val delta = direction * half.coerceAtLeast(0.5f)
+    val brush = Brush.linearGradient(*stops, start = size.center - delta, end = size.center + delta)
+    onDrawBehind { drawRect(brush) }
 }

@@ -18,6 +18,7 @@ class MonthlyReviewTest {
         val r = monthlyReview(period, emptyList(), data.map { row(it) })
         assertEquals(1, r.priorCount)
         assertEquals(2, r.setCount)
+        assertEquals(mapOf(1 to 1, 12 to 1), r.setsByDay)
         assertEquals(2, r.groups["back"])
     }
 

@@ -1,42 +1,37 @@
 package com.lydicrest.app
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.unit.dp
-import com.lydicrest.app.data.AppDatabase
-import com.lydicrest.app.data.Exercise
-import com.lydicrest.app.data.LibraryRepository
-import com.lydicrest.app.data.MuscleGroup
-import com.lydicrest.app.data.TargetCategory
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.activity.compose.BackHandler
+import com.lydicrest.app.data.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.*
+import java.time.format.DateTimeFormatter
 
 private data class CategoryDraft(val existing: TargetCategory?, val groupId: String)
 private data class ExerciseDraft(val existing: Exercise?, val categoryId: String)
@@ -64,59 +59,58 @@ fun LibraryManagerScreen(
                 it.categoryId == target.id && it.name.contains(search.trim(), true)
             })
     }
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    LazyColumn(modifier.fillMaxSize(),contentPadding=pagePadding) {
         item {
-            Column {
-                Heading("Library", "Exercises & targets")
-                OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
-                    singleLine = true, label = { Text("Find an exercise or target") },
-                    trailingIcon = { if (search.isNotEmpty()) FluidTextButton({ search = "" }) { Text("Clear") } })
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(filter == null, { filter = null }, { Text("All") })
-                    groups.forEach { group ->
-                        FilterChip(filter == group.id, { filter = group.id }, { Text(group.name) })
+            Heading("Library","Exercises & targets")
+            Field("Find an exercise or target",search,search=true) { search=it }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical=10.dp).selectableGroup(),
+                horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                (listOf<String?>(null)+groups.map { it.id }).forEach { id ->
+                    val current = filter==id
+                    Box(Modifier.heightIn(min=48.dp).tap({ filter=id },radius=24,
+                        fill=if(current) Slate else Wash,checked=current,tab=true).padding(17.dp,8.dp),
+                        contentAlignment=Alignment.Center) {
+                        Text(groups.find { it.id==id }?.name ?: "All",style=typeScale.labelLarge,color=if(current) Ink else Action)
                     }
                 }
-
+            }
+            if (visible.isEmpty() && search.isNotBlank()) Copy("No matches. Clear the search or change group.")
+        }
+        itemsIndexed(groups.filter { group -> (filter==null || group.id==filter) &&
+            (search.isBlank() || visible.any { it.muscleGroupId==group.id }) },key={ _,g -> g.id }) { i,group ->
+            val targets = visible.filter { it.muscleGroupId==group.id }
+            val reveal = search.isNotBlank() || filter==group.id
+            var open by rememberSaveable(group.id,reveal) { mutableStateOf(reveal) }
+            val count = targets.sumOf { byTarget[it.id].orEmpty().size }
+            Column(Modifier.arrival(wait=if(i%2==0)40 else 0)) {
+                GroupHeader(group,0,0,open,library="$count exercises · ${targets.size} targets") { open=!open }
+                Reveal(open) {
+                    Panel {
+                        targets.forEach { target ->
+                            Column(Modifier.padding(vertical=10.dp)) {
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Text(target.displayLabel(), Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                                    Link("Edit target") { categoryDraft=CategoryDraft(target,group.id) }
+                                }
+                                Small("${target.weeklyMinimum} sets per week")
+                                byTarget[target.id].orEmpty().forEach { exercise ->
+                                    ActionText(exercise.name+" · Edit") { exerciseDraft=ExerciseDraft(exercise,target.id) }
+                                }
+                                Link("+ Exercise") { exerciseDraft=ExerciseDraft(null,target.id) }
+                            }
+                        }
+                        Link("+ Weekly target") { categoryDraft=CategoryDraft(null,group.id) }
+                    }
+                }
+                Line()
             }
         }
-        if (visible.isEmpty() && search.isNotBlank()) item {
-            EmptyNote("No matches", "Try another name or clear the group filter.")
-        }
-        groups.filter { group -> (filter == null || filter == group.id) &&
-            (search.isBlank() || visible.any { it.muscleGroupId == group.id }) }.forEach { group ->
-            item(key = "group_${group.id}") {
-                val targets = visible.filter { it.muscleGroupId == group.id }
-                val reveal = search.isNotBlank() || filter == group.id
-                var open by rememberSaveable(group.id, reveal) { mutableStateOf(reveal) }
-                val count = targets.sumOf { byTarget[it.id].orEmpty().size }
-                MuscleSection(group.id, group.name, open, { open = !open }, summary = {
-                    Text("$count exercises · ${targets.size} targets", color = Mist,
-                        style = MaterialTheme.typography.bodySmall)
-                }) {
-                    FluidTextButton({ categoryDraft = CategoryDraft(null, group.id) }) { Text("Add target") }
-                    targets.forEach { category ->
-                        HorizontalDivider()
-                        Text(category.name, style = MaterialTheme.typography.titleMedium)
-                        Text("${category.weeklyMinimum} sets per week", color = Mist,
-                            style = MaterialTheme.typography.bodySmall)
-                        Row(Modifier.horizontalScroll(rememberScrollState())) {
-                            FluidTextButton({ categoryDraft = CategoryDraft(category, group.id) }) { Text("Edit target") }
-                            FluidTextButton({ exerciseDraft = ExerciseDraft(null, category.id) }) { Text("Add exercise") }
-                        }
-                        byTarget[category.id].orEmpty().forEach { exercise ->
-                            ExerciseRow(exercise.name, "Edit") { exerciseDraft = ExerciseDraft(exercise, category.id) }
-                        }
-                    }
-                }
+        item {
+            Link("+ Add weekly target",enabled=groups.isNotEmpty()) {
+                categoryDraft=CategoryDraft(null,filter ?: groups.first().id)
             }
         }
     }
-
     categoryDraft?.let { draft ->
         CategoryEditorDialog(
             draft = draft,
@@ -154,50 +148,27 @@ private fun CategoryEditorDialog(
     var groupId by remember(draft) { mutableStateOf(draft.groupId) }
     var anchor by remember(draft) { mutableStateOf(draft.existing?.isAnchor ?: false) }
     var skill by remember(draft) { mutableStateOf(draft.existing?.isSkill ?: false) }
-    var groupMenu by remember(draft) { mutableStateOf(false) }
     val minimum = minimumText.toIntOrNull()
-
-    SummitDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (draft.existing == null) "Add weekly target" else "Edit weekly target") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Category name") }, singleLine = true)
-                OutlinedTextField(
-                    value = minimumText,
-                    isError = (minimumText.toIntOrNull() ?: -1) < 0,
-                    supportingText = if (minimum == null || minimum < 0) { { Text("Enter zero or a positive whole number.") } } else null,
-                    onValueChange = { minimumText = it },
-                    label = { Text("Weekly minimum sets") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                )
-                Box {
-                    FluidTextButton(onClick = { groupMenu = true }) {
-                        Text("Group: ${groups.firstOrNull { it.id == groupId }?.name ?: groupId}")
-                        Chevron(groupMenu)
-                    }
-                    SummitMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
-                        groups.forEach { group ->
-                            SummitMenuItem(group.name, group.id == groupId, onClick = {
-                                groupId = group.id
-                                groupMenu = false
-                            })
-                        }
-                    }
-                }
-                Row { Checkbox(checked = anchor, onCheckedChange = { anchor = it }); Text("Anchor", modifier = Modifier.padding(top = 12.dp)) }
-                Row { Checkbox(checked = skill, onCheckedChange = { skill = it }); Text("Skill work", modifier = Modifier.padding(top = 12.dp)) }
-            }
-        },
-        confirmButton = {
-            FluidTextButton(
-                onClick = { onSave(groupId, name.trim(), minimum ?: 0, anchor, skill) },
-                enabled = name.isNotBlank() && minimum != null && minimum >= 0,
-            ) { Text("Save") }
-        },
-        dismissButton = { FluidTextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+    Overlay(onDismiss) { close ->
+        Section(if (draft.existing==null) "Add weekly target" else "Edit weekly target")
+        Field("Category name",name,next=true) { name=it }
+        Field("Weekly minimum",minimumText,keyboard=KeyboardType.Number,
+            error=if (minimum==null || minimum<0) "Use a whole number from zero." else null) { minimumText=it }
+        Small("Muscle group")
+        Selector(groups.map { it.name },groups.indexOfFirst { it.id==groupId }) { groupId=groups[it].id }
+        Flag("Anchor",anchor) { anchor=!anchor }
+        Flag("Skill work",skill) { skill=!skill }
+        Primary("Save",name.isNotBlank() && minimum!=null && minimum>=0,Modifier.padding(vertical=10.dp)) {
+            onSave(groupId,name.trim(),minimum ?: 0,anchor,skill)
+        }
+        Link("Cancel",action=close)
+    }
+}
+@Composable private fun Flag(label:String, value:Boolean, toggle:()->Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).tap(toggle,checked=value),verticalAlignment=Alignment.CenterVertically) {
+        Checkbox(value,null,colors=CheckboxDefaults.colors(checkedColor=Action,checkmarkColor=Ground))
+        Text(label,Modifier.padding(start=12.dp),style=type(14,20,FontWeight.SemiBold))
+    }
 }
 
 @Composable
@@ -211,51 +182,21 @@ private fun ExerciseEditorDialog(
     var name by remember(draft) { mutableStateOf(draft.existing?.name ?: "") }
     var categoryId by remember(draft) { mutableStateOf(draft.categoryId) }
     var measurement by remember(draft) { mutableStateOf(draft.existing?.defaultMeasurement ?: "WEIGHT_REPS") }
-    var categoryMenu by remember(draft) { mutableStateOf(false) }
-    var measurementMenu by remember(draft) { mutableStateOf(false) }
-
-    SummitDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (draft.existing == null) "Add exercise" else "Edit exercise") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Exercise name") }, singleLine = true)
-                Box {
-                    FluidTextButton(onClick = { categoryMenu = true }) {
-                        Text("Target: ${categories.firstOrNull { it.id == categoryId }?.name ?: "Choose"}")
-                        Chevron(categoryMenu)
-                    }
-                    SummitMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
-                        categories.forEach { category ->
-                            val groupName = groups.firstOrNull { it.id == category.muscleGroupId }?.name ?: category.muscleGroupId
-                            SummitMenuItem("$groupName · ${category.name}", category.id == categoryId, onClick = {
-                                categoryId = category.id
-                                categoryMenu = false
-                            })
-                        }
-                    }
-                }
-                Box {
-                    FluidTextButton(onClick = { measurementMenu = true }) {
-                        Text("Set format: ${measurementTypes.firstOrNull { it.first == measurement }?.second ?: measurement}")
-                        Chevron(measurementMenu)
-                    }
-                    SummitMenu(expanded = measurementMenu, onDismissRequest = { measurementMenu = false }) {
-                        measurementTypes.forEach { (code, label) ->
-                            SummitMenuItem(label, code == measurement, onClick = {
-                                measurement = code
-                                measurementMenu = false
-                            })
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            FluidTextButton(onClick = { onSave(categoryId, name.trim(), measurement) }, enabled = name.isNotBlank() && categories.any { it.id == categoryId }) {
-                Text("Save")
-            }
-        },
-        dismissButton = { FluidTextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+    Overlay(onDismiss) { close ->
+        Section(if(draft.existing==null) "Add exercise" else "Edit exercise")
+        Field("Exercise name",name) { name=it }
+        Small("Weekly target")
+        Selector(categories.map { target ->
+            val group = groups.firstOrNull { it.id==target.muscleGroupId }?.name.orEmpty()
+            "$group · ${target.name}"
+        },categories.indexOfFirst { it.id==categoryId }) { categoryId=categories[it].id }
+        Small("Default format")
+        Selector(measurementTypes.map { it.second },measurementTypes.indexOfFirst { it.first==measurement }) {
+            measurement=measurementTypes[it].first
+        }
+        Primary("Save",name.isNotBlank() && categories.any { it.id==categoryId },Modifier.padding(vertical=10.dp)) {
+            onSave(categoryId,name.trim(),measurement)
+        }
+        Link("Cancel",action=close)
+    }
 }

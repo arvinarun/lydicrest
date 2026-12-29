@@ -1,47 +1,39 @@
 package com.lydicrest.app
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.activity.compose.BackHandler
+import com.lydicrest.app.data.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.*
+import java.time.format.DateTimeFormatter
 
 import android.content.pm.ApplicationInfo
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import com.lydicrest.app.data.AppDatabase
-import com.lydicrest.app.data.Exercise
-import com.lydicrest.app.data.MuscleGroup
-import com.lydicrest.app.data.TargetCategory
-import com.lydicrest.app.data.WorkoutRepository
-import com.lydicrest.app.data.DemoHistoryRepository
-import com.lydicrest.app.data.bestSets
-import com.lydicrest.app.data.description
-import com.lydicrest.app.data.hasRequiredValues
-import com.lydicrest.app.data.isPersonalRecord
-import com.lydicrest.app.data.trainingWeek
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.launch
 
 @Composable
 fun WorkoutHistoryScreen(
@@ -50,7 +42,6 @@ fun WorkoutHistoryScreen(
     onOpen: (String) -> Unit,
     embeddedInWorkout: Boolean = false,
     modifier: Modifier = Modifier,
-    tabPosition: (() -> Float)? = null,
 ) {
     val context = LocalContext.current
     val isDebugBuild = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -62,23 +53,21 @@ fun WorkoutHistoryScreen(
     var confirmRemoveSamples by remember { mutableStateOf(false) }
     var samplesOpen by rememberSaveable { mutableStateOf(false) }
     var sampleMessage by remember { mutableStateOf("") }
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    val totals by LocalTabData.current.totals.collectAsState()
+    val summary=remember(totals) { totals.groupBy { it.workoutId } }
+    LazyColumn(modifier.fillMaxSize(),contentPadding=pagePadding) {
         item {
-            Column {
-                Heading(if (embeddedInWorkout) "Previous workouts" else "History", "${workouts.size} sessions")
-                if (embeddedInWorkout) SessionTabs(previous = true, position = tabPosition, switch = onBack)
-            }
-        }
-        if (isDebugBuild && !embeddedInWorkout) item {
-            FluidTextButton({ samplesOpen = !samplesOpen }) { Text("Sample tools"); Chevron(samplesOpen) }
-        }
-        if (isDebugBuild && samplesOpen) item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FluidButton(onClick = {
+            Heading(if(embeddedInWorkout) "Previous workouts" else "History","${workouts.size} sessions")
+            if (isDebugBuild && !embeddedInWorkout) {
+                Row(Modifier.heightIn(min=48.dp).tap({samplesOpen=!samplesOpen}),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    Text("Sample tools · Debug",style=typeScale.labelLarge,color=Action)
+                    Chevron(samplesOpen)
+                }
+                Reveal(samplesOpen) {
+                    Column {
+                        Copy("Samples affect all training reports.")
+                        Link("Add sample workouts") {
                     scope.launch {
                         sampleMessage = try {
                             val added = demoRepository.addSamples()
@@ -87,54 +76,47 @@ fun WorkoutHistoryScreen(
                             "Could not add samples: ${error.localizedMessage ?: "Unknown error"}"
                         }
                     }
-                }) { Text("Add sample workouts") }
-                if (workouts.any { DemoHistoryRepository.isSample(it.id) }) {
-                    FluidTextButton(onClick = { confirmRemoveSamples = true }) { Text("Remove sample workouts") }
-                }
-                Text("Samples affect progress until removed.", style = MaterialTheme.typography.bodySmall)
-                if (sampleMessage.isNotEmpty()) Text(sampleMessage, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        if (workouts.isEmpty()) item { EmptyNote("Your training log is empty", "Finish a workout to see its sets, duration and records.") }
-        items(workouts, key = { it.id }) { workout ->
-            LedgerRow(modifier = Modifier.fillMaxWidth().clickable { onOpen(workout.id) }) {
-                Column(modifier = Modifier.padding(vertical = 12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(dateLabel(workout.startedAtEpochMs), Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
-                        Text(formatDuration(workout.elapsedBeforeRunMs), color = Latte)
+                        }
+                        if(workouts.any { DemoHistoryRepository.isSample(it.id) })
+                            Link("Remove samples",color=Danger) { confirmRemoveSamples=true }
+                        if(sampleMessage.isNotEmpty()) Small(sampleMessage)
                     }
-                    if (DemoHistoryRepository.isSample(workout.id)) Text("Sample workout",
-                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text("View summary  →", Modifier.weight(1f), color = Mist, style = MaterialTheme.typography.bodySmall)
-                        FluidTextButton(onClick = { deleteId = workout.id }) {
-                            Text("Delete workout", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if(workouts.isEmpty()) EmptyNote("Your training log is empty","Finish a workout to see its sets, duration and records.")
+        }
+        itemsIndexed(workouts,key={ _,w -> w.id }) { i,workout ->
+            val rows=summary[workout.id].orEmpty()
+            Column(Modifier.arrival(wait=if(i==1)40 else 0)) {
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f).tap({ onOpen(workout.id) }).padding(vertical=18.dp),
+                        verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Small(dateLabel(workout.startedAtEpochMs)+if(DemoHistoryRepository.isSample(workout.id)) " · Sample" else "")
+                        Text(rows.joinToString(" / ") { it.groupName },style=type(21,26,FontWeight.Bold,-.63f))
+                        Small("${formatDuration(workout.elapsedBeforeRunMs)} · ${rows.sumOf { it.saved }} sets")
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Text("View summary",style=typeScale.labelLarge,color=Action)
+                            Glyph(5)
                         }
                     }
+                    GlyphButton(8,"Delete workout") { deleteId=workout.id }
                 }
+                Line()
             }
         }
     }
-    if (deleteId != null) ConfirmDeleteWorkoutDialog(
-        onDismiss = { deleteId = null },
-        onConfirm = {
-            deleteId?.let { id ->
-                deleteId = null
-                scope.launch { repository.deleteFinishedWorkout(id) }
-            }
-        },
-    )
-    if (confirmRemoveSamples) SummitDialog(
-        onDismissRequest = { confirmRemoveSamples = false },
-        title = { Text("Remove sample workouts?") },
-        text = { Text("This removes all labeled sample workouts and their sets. Your other workouts stay in history.") },
-        confirmButton = { FluidTextButton(onClick = {
+    deleteId?.let { id ->
+        DeleteWorkout(workouts.find { it.id==id },{deleteId=null}) {
+            deleteId=null
+            scope.launch { repository.deleteFinishedWorkout(id) }
+        }
+    }
+    if (confirmRemoveSamples) Confirm("Remove sample workouts?",
+        "This removes all labeled sample workouts and their sets. Your other workouts stay in history.",
+        "Remove samples","Keep samples",{confirmRemoveSamples=false}) {
             confirmRemoveSamples = false
             scope.launch { sampleMessage = "Removed ${demoRepository.removeSamples()} sample workouts" }
-        }) { Text("Remove samples") } },
-        dismissButton = { FluidTextButton(onClick = { confirmRemoveSamples = false }) { Text("Keep samples") } },
-    )
+    }
 }
 
 @Composable
@@ -146,6 +128,7 @@ fun WorkoutDetailScreen(
     catalogExercises: List<Exercise>,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    live: Workout? = null,
 ) {
     val dao = database.dao()
     val workout by remember(workoutId) { dao.observeWorkout(workoutId) }.collectAsState(initial = null)
@@ -193,84 +176,68 @@ fun WorkoutDetailScreen(
         )
         return
     }
-
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Column {
-                Heading("Workout summary", "Session details", onBack)
-                HorizontalDivider()
-                FluidOutlinedButton(onClick = { editing = true }, enabled = workout != null) { Text("Edit workout") }
-                FluidTextButton(onClick = { confirmDelete = true }, enabled = workout?.finishedAtEpochMs != null) {
-                    Text("Delete workout", color = MaterialTheme.colorScheme.error)
+    val current=workout ?: return
+    Column(modifier.fillMaxSize()) {
+        Top(onBack,if(live!=null) "Previous" else "Back") { if (live!=null) SessionClock(live,true) }
+        LazyColumn(Modifier.fillMaxSize().arrival(340,1),contentPadding=pagePadding) {
+            item {
+                Heading("Workout summary",dateLabel(current.startedAtEpochMs)+if (DemoHistoryRepository.isSample(current.id)) " · Sample" else "")
+                Panel(banner=true) {
+                    Text("${sets.count { it.hasRequiredValues() }} sets　/　${formatDuration(current.elapsedBeforeRunMs)}",
+                        Modifier.padding(vertical=6.dp),style=typeScale.headlineMedium)
                 }
-                workout?.let {
-                    Text(dateLabel(it.startedAtEpochMs), style = MaterialTheme.typography.titleMedium)
-                    if (DemoHistoryRepository.isSample(it.id)) Text("Sample workout",
-                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                    Text("${sets.count { set -> set.hasRequiredValues() }} completed sets · ${formatDuration(it.elapsedBeforeRunMs)}")
-                    Text(workoutGroups.mapNotNull { selected ->
-                        groups.firstOrNull { group -> group.id == selected.muscleGroupId }?.name
-                    }.joinToString(" · "))
-                    workoutGroups.forEach { selected ->
-                        val group = groups.firstOrNull { it.id == selected.muscleGroupId } ?: return@forEach
-                        val targets = categories.filter { it.muscleGroupId == group.id }
-                        val minimum = targets.sumOf { it.weeklyMinimum }
-                        val before = targets.sumOf { beforeByCategory[it.id] ?: 0 }
-                        val after = targets.sumOf { afterByCategory[it.id] ?: 0 }
-                        Text("${group.name}: $before/$minimum → $after/$minimum weekly sets")
-                    }
+                Actions {
+                    Link("Edit workout",Modifier.weight(1f)) { editing=true }
+                    VerticalDivider(color=Rule)
+                    Link("Delete workout",Modifier.weight(1f),Danger,enabled=current.finishedAtEpochMs!=null) { confirmDelete=true }
+                }
                     val records = exercises.groupBy { it.exerciseIdSnapshot }.flatMap { (sourceId, sameExercise) ->
                         val currentSets = sameExercise.flatMap { setsByExercise[it.id].orEmpty() }
                         val priorSets = priorByExercise[sourceId].orEmpty().map { entry -> entry.set }
                         bestSets(currentSets).filter { set -> isPersonalRecord(set, priorSets) }
                             .map { set -> "${sameExercise.first().exerciseNameSnapshot}: ${set.description()}" }
                     }
-                    if (records.isNotEmpty()) {
-                        Caption("Personal records")
-                        records.forEach { Text(it) }
-                    }
+                if(records.isNotEmpty()) Panel {
+                    Text("Personal records",fontWeight=FontWeight.Bold)
+                    records.forEach { Copy(it) }
                 }
             }
-        }
-        items(exercises, key = { it.id }) { exercise ->
-            LedgerRow(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(exercise.exerciseNameSnapshot, color = Amber, style = MaterialTheme.typography.titleMedium)
-                    val exerciseSets = setsByExercise[exercise.id].orEmpty()
-                    if (exerciseSets.isEmpty()) Text("No sets logged")
-                    exerciseSets.forEachIndexed { index, set ->
-                        Text("${index + 1}. ${if (set.hasRequiredValues()) set.description() else "Incomplete draft"}")
+            itemsIndexed(workoutGroups,key={ _,g -> g.muscleGroupId }) { i,selected ->
+                val group=groups.find { it.id==selected.muscleGroupId } ?: return@itemsIndexed
+                val targets=categories.filter { it.muscleGroupId==group.id }
+                val before=targets.sumOf { beforeByCategory[it.id] ?: 0 }
+                val after=targets.sumOf { afterByCategory[it.id] ?: 0 }
+                val entries=exercises.filter { it.muscleGroupIdSnapshot==group.id }
+                Column(Modifier.arrival(wait=if(i==1)40 else 0).padding(top=8.dp,bottom=16.dp)) {
+                    Section(group.name)
+                    if(entries.isEmpty()) Copy("No exercises logged")
+                    Small("Week · $before → $after sets")
+                    entries.forEach { entry ->
+                        Text(entry.exerciseNameSnapshot,Modifier.padding(top=16.dp,bottom=8.dp),style=typeScale.titleLarge)
+                        if(entry.exerciseNameSnapshot!=entry.categoryNameSnapshot) Small(entry.categoryNameSnapshot)
+                        val logged=setsByExercise[entry.id].orEmpty()
+                        if(logged.isEmpty()) Copy("No sets")
+                        logged.forEachIndexed { j,set ->
+                            Copy("${j+1}　"+if(set.hasRequiredValues()) set.description() else "Incomplete · Draft")
+                        }
                     }
                 }
+                Line()
             }
         }
     }
-    if (confirmDelete) ConfirmDeleteWorkoutDialog(
-        onDismiss = { confirmDelete = false },
-        onConfirm = {
-            confirmDelete = false
-            scope.launch {
-                if (repository.deleteFinishedWorkout(workoutId)) onBack()
-            }
-        },
-    )
+    if(confirmDelete) DeleteWorkout(current,{confirmDelete=false}) {
+        confirmDelete=false
+        scope.launch { if(repository.deleteFinishedWorkout(workoutId)) onBack() }
+    }
 }
 
-@Composable
-private fun ConfirmDeleteWorkoutDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    SummitDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Delete this workout?") },
-        text = { Text("This permanently removes its exercises and sets. Weekly progress and records will update.") },
-        confirmButton = { FluidTextButton(onClick = onConfirm) { Text("Delete workout", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { FluidTextButton(onClick = onDismiss) { Text("Keep workout") } },
-    )
+@Composable private fun DeleteWorkout(workout:Workout?, dismiss:()->Unit, accept:()->Unit) {
+    Confirm("Delete this workout?",(workout?.let { dateLabel(it.startedAtEpochMs) } ?: "This workout")+
+        " and all its sets will be permanently removed.","Delete","Keep workout",dismiss,accept)
 }
+
 
 private val historyDate = DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm")
-private fun dateLabel(epochMs: Long): String = historyDate
+internal fun dateLabel(epochMs: Long): String = historyDate
     .format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))

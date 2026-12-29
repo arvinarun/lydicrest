@@ -16,8 +16,22 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
+data class SessionGroupTotal(val workoutId: String, val groupName: String, val saved: Int)
+
 @Dao
 interface LydicrestDao {
+    @Query("""
+        SELECT g.workoutId, m.name AS groupName, COUNT(s.id) AS saved
+        FROM workout_groups g JOIN muscle_groups m ON m.id = g.muscleGroupId
+        JOIN workouts w ON w.id = g.workoutId
+        LEFT JOIN workout_exercises e ON e.workoutId = g.workoutId AND e.muscleGroupIdSnapshot = g.muscleGroupId
+        LEFT JOIN logged_sets s ON s.workoutExerciseId = e.id AND s.completedAtEpochMs > 0
+        WHERE w.finishedAtEpochMs IS NOT NULL
+        GROUP BY g.workoutId, g.muscleGroupId, m.name, g.sortOrder
+        ORDER BY g.workoutId, g.sortOrder
+    """)
+    fun observeSessionTotals(): Flow<List<SessionGroupTotal>>
+
     @Query("SELECT * FROM muscle_groups ORDER BY sortOrder")
     fun observeMuscleGroups(): Flow<List<MuscleGroup>>
 

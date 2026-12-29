@@ -14,7 +14,7 @@ class MotionTest {
         ui.mainClock.autoAdvance = false
         var loading by mutableStateOf(true)
         ui.setContent { if (loading) StartupPlaceholder() else Text("Ready") }
-        val placeholder = ui.onNodeWithContentDescription("Loading training data")
+        val placeholder = ui.onNodeWithText("Opening training data…")
         ui.mainClock.advanceTimeBy(64)
         placeholder.assertDoesNotExist()
         ui.mainClock.advanceTimeBy(144)
@@ -28,7 +28,7 @@ class MotionTest {
     @Test fun buttonCommitsOnReleaseAndIgnoresFurtherTapsWhenDisabled() {
         var count by mutableIntStateOf(0)
         ui.setContent {
-            FluidButton({ count++ }, enabled = count == 0) { Text("Save") }
+            Primary("Save", count == 0) { count++ }
         }
         val button = ui.onNodeWithText("Save")
         button.performTouchInput { down(center) }
@@ -43,8 +43,9 @@ class MotionTest {
         ui.mainClock.autoAdvance = false
         var open by mutableStateOf(false)
         ui.setContent {
-            MuscleSection("chest", "Chest", open, { open = !open }, {}) {
-                Text("Weighted dips")
+            androidx.compose.foundation.layout.Column {
+                GroupHeader(com.lydicrest.app.data.MuscleGroup("chest", "Chest", 0), 0, 12, open) { open = !open }
+                Reveal(open) { Text("Weighted dips") }
             }
         }
         val header = ui.onNodeWithText("Chest")
@@ -52,11 +53,11 @@ class MotionTest {
         ui.mainClock.advanceTimeBy(64)
         header.assert(hasStateDescription("Expanded"))
         header.performClick()
-        ui.mainClock.advanceTimeBy(240)
+        ui.mainClock.advanceTimeBy(320)
         header.assert(hasStateDescription("Collapsed"))
         ui.onNodeWithText("Weighted dips").assertDoesNotExist()
         header.performClick()
-        ui.mainClock.advanceTimeBy(240)
+        ui.mainClock.advanceTimeBy(320)
         ui.onNodeWithText("Weighted dips").assertIsDisplayed()
     }
 }

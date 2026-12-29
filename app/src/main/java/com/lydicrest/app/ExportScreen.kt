@@ -1,37 +1,41 @@
 package com.lydicrest.app
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.activity.compose.BackHandler
+import com.lydicrest.app.data.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.*
+import java.time.format.DateTimeFormatter
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.activity.compose.BackHandler
-import androidx.compose.ui.semantics.*
 import kotlinx.coroutines.CancellationException
-import androidx.compose.ui.unit.dp
-import com.lydicrest.app.data.AppDatabase
-import com.lydicrest.app.data.CsvExporter
-import com.lydicrest.app.data.BackupRepository
-import com.lydicrest.app.data.BackupPreview
-import com.lydicrest.app.data.XlsxExporter
-import kotlinx.coroutines.launch
 
 @Composable
 fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -101,64 +105,39 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
             ""
         }
     }
-
-    Column(modifier = modifier.fillMaxSize().verticalScroll(scroll).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Heading("Data & backup", "Storage", { if (busy) confirmLeave = true else onBack() })
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (message.isNotBlank()) Text(message, color = if (failed) MaterialTheme.colorScheme.error else Amber,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        LedgerRow {
-            Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Caption("Full backup")
-                Text("Save workouts, bodyweight, settings and your library in one unencrypted JSON file. Choose a private location.")
-                FluidButton({ backupLauncher.launch("lydicrest-full-backup.json") }, Modifier.fillMaxWidth(),
-                    enabled = !busy) { Text("Create full backup") }
-                FluidOutlinedButton({ restoreLauncher.launch(arrayOf("application/json", "text/plain")) },
-                    Modifier.fillMaxWidth(), enabled = !busy) { Text("Restore backup") }
+    Column(modifier.fillMaxSize()) {
+        Top({ if (busy) confirmLeave=true else onBack() })
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(pagePadding)) {
+            if (busy || message.isNotBlank()) Panel(Modifier.semantics { liveRegion=LiveRegionMode.Polite }) {
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(),color=Blue,trackColor=Track)
+                Text(message,color=if(failed) Danger else Ink)
             }
-        }
-        LedgerRow {
-            Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Caption("Spreadsheets")
-                Text("For analysis only. Use a full backup to restore the app.", color = Mist)
-                FluidOutlinedButton({ xlsxLauncher.launch("lydicrest-history.xlsx") }, Modifier.fillMaxWidth(),
-                    enabled = !busy) { Text("Excel workbook") }
-                FluidTextButton({ workoutsLauncher.launch("lydicrest-workouts.csv") }, enabled = !busy) { Text("Workouts · CSV") }
-                FluidTextButton({ bodyweightLauncher.launch("lydicrest-bodyweight.csv") }, enabled = !busy) { Text("Bodyweight · CSV") }
-            }
+            Heading("Data & backup","Local storage")
+            Copy("Full backups include workouts, bodyweight, library and settings. Files are unencrypted. Keep them somewhere private.")
+            ActionRow("Create full backup",!busy) { backupLauncher.launch("lydicrest-full-backup.json") }
+            ActionRow("Restore backup",!busy) { restoreLauncher.launch(arrayOf("application/json","text/plain")) }
+            Section("Analysis only")
+            Copy("Excel includes Workouts, Sets, Bodyweight and Targets. Spreadsheets cannot restore data.")
+            ActionRow("Excel workbook",!busy) { xlsxLauncher.launch("lydicrest-history.xlsx") }
+            ActionRow("Workouts CSV",!busy) { workoutsLauncher.launch("lydicrest-workouts.csv") }
+            ActionRow("Bodyweight CSV",!busy) { bodyweightLauncher.launch("lydicrest-bodyweight.csv") }
         }
     }
-
-    if (busy && confirmLeave) SummitDialog(
-        onDismissRequest = { confirmLeave = false },
-        title = { Text("Leave during transfer?") },
-        text = { Text("Leaving can interrupt the transfer. An unfinished export may be incomplete.") },
-        confirmButton = { FluidTextButton(onBack) { Text("Leave") } },
-        dismissButton = { FluidTextButton({ confirmLeave = false }) { Text("Stay") } },
-    )
+    if (busy && confirmLeave) Confirm("Leave during transfer?",
+        "Leaving can interrupt the transfer. An unfinished export may be incomplete.","Leave","Stay",
+        { confirmLeave=false },onBack)
     preview?.let { snapshot ->
-        val summary = snapshot.summary
-        SummitDialog(
-            onDismissRequest = { preview = null },
-            title = { Text("Replace all local data?") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Selected backup: ${summary.workouts} workouts, ${summary.completedSets} completed sets, ${summary.bodyweightEntries} bodyweight entries, and ${summary.exercises} exercises.")
-                    if (summary.hasActiveWorkout) Text("The backup includes a paused active workout.")
-                    Text("Restoring replaces all current workouts, exercise library entries, and bodyweight history. Create a backup of current data first if you need it.")
-                }
-            },
-            confirmButton = {
-                FluidTextButton(onClick = {
+        val summary=snapshot.summary
+        Confirm("Replace all local data?",buildString {
+            append("${summary.workouts} workouts, ${summary.completedSets} completed sets, ${summary.bodyweightEntries} bodyweight entries, and ${summary.exercises} exercises.")
+            if (summary.hasActiveWorkout) append(" The backup includes a paused active workout.")
+            append(" This replaces all current workouts, library, settings and bodyweight history. Back up your current data first.")
+        },"Replace data",dismiss={preview=null}) {
                     preview = null
                     transfer("Restoring backup…", "Restore failed") {
                         backup.restoreReplacingAll(snapshot)
                         "Backup restored"
                     }
-                }) { Text("Replace data") }
-            },
-            dismissButton = { FluidTextButton(onClick = { preview = null }) { Text("Cancel") } },
-        )
+        }
     }
 }

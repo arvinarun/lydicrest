@@ -1,59 +1,37 @@
 package com.lydicrest.app
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.ui.text.font.FontFamily
-
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.lydicrest.app.data.AppDatabase
-import com.lydicrest.app.data.Exercise
-import com.lydicrest.app.data.LoggedSet
-import com.lydicrest.app.data.MuscleGroup
-import com.lydicrest.app.data.TargetCategory
-import com.lydicrest.app.data.Workout
-import com.lydicrest.app.data.WorkoutExercise
-import com.lydicrest.app.data.WorkoutRepository
-import com.lydicrest.app.data.bestSets
-import com.lydicrest.app.data.canCompleteExercise
-import com.lydicrest.app.data.description
-import com.lydicrest.app.data.elapsedAt
-import com.lydicrest.app.data.hasRequiredValues
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.activity.compose.BackHandler
+import com.lydicrest.app.data.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.*
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun GroupSelectionScreen(
@@ -65,47 +43,26 @@ fun GroupSelectionScreen(
     modifier: Modifier = Modifier,
 ) {
     var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Heading("Choose muscle groups", "New workout")
-                Text("Tap in the order you want to train them.")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FluidTextButton(onClick = onBack) { Text("Back") }
-                    FluidButton(onClick = { onStart(selected.toList()) }, enabled = selected.isNotEmpty()) {
-                        Text(if (selected.isEmpty()) "Start workout" else "Start · ${selected.size} selected")
+    Column(modifier.fillMaxSize()) {
+        Top(onBack,"Home")
+        LazyColumn(Modifier.weight(1f),contentPadding=pagePadding) {
+            item {
+                Heading("New workout","01 / Choose groups")
+                Copy("Tap in training order. Tap again to remove.")
+            }
+            itemsIndexed(groups,key={ _,g -> g.id }) { i,group ->
+                val targets=categories.filter { it.muscleGroupId==group.id }
+                Column(Modifier.arrival(wait=if(i%2==0)40 else 0)) {
+                    GroupHeader(group,targets.sumOf { weeklyCounts[it.id] ?: 0 },targets.sumOf { it.weeklyMinimum },
+                        order=selected.indexOf(group.id)+1) {
+                        selected=ArrayList(if(group.id in selected) selected-group.id else selected+group.id)
                     }
+                    Line()
                 }
             }
         }
-        items(groups, key = { it.id }) { group ->
-            val position = selected.indexOf(group.id)
-            val toggle = {
-                selected = ArrayList(if (group.id in selected) selected - group.id else selected + group.id)
-            }
-            LedgerRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).toggleable(position >= 0, role = Role.Checkbox) { toggle() }) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(group.name, style = MaterialTheme.typography.titleMedium)
-                        val groupCategories = categories.filter { it.muscleGroupId == group.id }
-                        ProgressIndicator(
-                            groupCategories.sumOf { weeklyCounts[it.id] ?: 0 },
-                            groupCategories.sumOf { it.weeklyMinimum },
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (position >= 0) Text("#${position + 1}", color = Latte)
-                        Checkbox(checked = position >= 0, onCheckedChange = null)
-                    }
-                }
-            }
+        Footer(if(selected.isEmpty()) "Start" else "Start · ${selected.size} selected",selected.isNotEmpty()) {
+            onStart(selected.toList())
         }
     }
 }
@@ -141,7 +98,7 @@ fun ActiveWorkoutScreen(
     var selectedExerciseId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     var showPrevious by rememberSaveable(workout.id) { mutableStateOf(false) }
     val tabPosition = androidx.compose.animation.core.animateFloatAsState(
-        if (showPrevious) 1f else 0f, androidx.compose.animation.core.tween(SummitFinish.Tab, easing = glide), label = "Session tab"
+        if (showPrevious) 1f else 0f, androidx.compose.animation.core.tween(260, easing = glide), label = "Session tab"
     )
     var previousWorkoutId by rememberSaveable(workout.id) { mutableStateOf<String?>(null) }
     BackHandler(enabled = selectedExerciseId != null) { selectedExerciseId = null }
@@ -164,16 +121,7 @@ fun ActiveWorkoutScreen(
             categories = categories,
             catalogExercises = exercises,
             onBack = { previousWorkoutId = null },
-            modifier = modifier,
-        )
-    } else if (showPrevious) {
-        WorkoutHistoryScreen(
-            database = database,
-            onBack = { showPrevious = false },
-            onOpen = { previousWorkoutId = it },
-            embeddedInWorkout = true,
-            tabPosition = { tabPosition.value },
-            modifier = modifier,
+            modifier = modifier, live = workout,
         )
     } else if (focusedExercise != null) {
         ExerciseEntryScreen(
@@ -188,68 +136,76 @@ fun ActiveWorkoutScreen(
             onBack = { selectedExerciseId = null },
             modifier = modifier,
         )
-    } else LazyColumn(
-        state = currentList,
-        contentPadding = PaddingValues(vertical = 16.dp),
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Panel(Modifier.padding(horizontal = 20.dp)) {
-              Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Caption(when {
-                    editingCompleted -> "Edit workout"
-                    workout.timerRunning -> "Active workout"
-                    else -> "Workout paused"
-                })
-                if (!editingCompleted) SessionTabs(previous = false, position = { tabPosition.value }) { showPrevious = true }
-                SessionClock(workout, compact = false)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (editingCompleted) {
-                        FluidTextButton(onClick = { onFinished(workout.id) }) { Text("Done") }
-                    } else {
-                        FluidTextButton(onClick = {
-                            scope.launch {
-                                if (workout.timerRunning) repository.pauseTimer(workout.id)
-                                else repository.resumeTimer(workout.id)
-                            }
-                        }) { Text(if (workout.timerRunning) "Pause" else "Resume") }
-                        FluidButton(onClick = { confirmFinish = true }) { Text("Finish") }
-                    }
-                }
-                HorizontalDivider()
-                Text("${loggedSets.count { it.hasRequiredValues() }} sets   ·   ${workoutExercises.count { it.completedAtEpochMs > 0 }} of ${workoutExercises.size} exercises done", color = Mist)
-              }
-            }
+    } else Column(modifier.fillMaxSize()) {
+        if (editingCompleted) Top({ onFinished(workout.id) })
+        else Top {
+            Rail(listOf("Current","Previous"),if(showPrevious) 1 else 0,Modifier.weight(1f),
+                position={ tabPosition.value }) { showPrevious=it==1 }
+            if (showPrevious) SessionClock(workout,true)
         }
-        orderedGroups.forEach { group ->
-            item(key = "group_${group.id}") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(group.name, style = MaterialTheme.typography.titleLarge)
-                        val groupCategories = categories.filter { it.muscleGroupId == group.id }
-                        ProgressIndicator(
-                            groupCategories.sumOf { weeklyCounts[it.id] ?: 0 },
-                            groupCategories.sumOf { it.weeklyMinimum },
-                        )
+        if (showPrevious) {
+            WorkoutHistoryScreen(database,{ showPrevious=false },{ previousWorkoutId=it },true,
+                Modifier.fillMaxSize().arrival(340,1))
+        } else {
+            LazyColumn(Modifier.weight(1f).arrival(340,-1),state=currentList,contentPadding=pagePadding) {
+                item {
+                    if (editingCompleted) Heading("Edit workout",dateLabel(workout.startedAtEpochMs)+" · "+formatDuration(workout.elapsedBeforeRunMs))
+                    else Panel(banner=true) {
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                SessionClock(workout,false)
+                                Small("Elapsed time")
+                            }
+                            Link(if(workout.timerRunning) "Pause" else "Resume",soft=true) {
+                                scope.launch {
+                                    if (workout.timerRunning) repository.pauseTimer(workout.id)
+                                    else repository.resumeTimer(workout.id)
+                                }
+                            }
+                        }
                     }
-                    FluidTextButton(onClick = { addForGroup = group.id }) { Text("+ Exercise") }
+                    Copy("${loggedSets.count { it.hasRequiredValues() }} saved sets　·　${workoutExercises.count { it.completedAtEpochMs > 0 }} / ${workoutExercises.size} exercises done")
+                }
+                orderedGroups.forEachIndexed { i,group ->
+                    val groupItems=workoutExercises.filter { it.muscleGroupIdSnapshot==group.id }
+                    item(key="group_${group.id}") {
+                        val targets=categories.filter { it.muscleGroupId==group.id }
+                        val done=targets.sumOf { weeklyCounts[it.id] ?: 0 }
+                        val goal=targets.sumOf { it.weeklyMinimum }
+                        Column(Modifier.arrival(wait=if (i==1) 40 else 0).padding(top=8.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                MuscleFigure(group.id,true)
+                                Text("${i+1}. ${group.name}",Modifier.weight(1f).padding(top=21.dp,bottom=12.dp),style=typeScale.headlineMedium)
+                                Small(qty(done,goal))
+                            }
+                            ProgressIndicator(done,goal)
+                            if (groupItems.isEmpty()) Small("Choose your first exercise",Modifier.padding(top=14.dp))
+                        }
+                    }
+                    items(groupItems,key={ it.id }) { entry ->
+                        val saved=setsByExercise[entry.id].orEmpty().count { it.completedAtEpochMs>0 && it.hasRequiredValues() }
+                        Row(Modifier.fillMaxWidth().heightIn(min=55.dp).tap({ selectedExerciseId=entry.id }).padding(vertical=12.dp),
+                            verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.exerciseNameSnapshot,style=typeScale.labelLarge,color=Action)
+                                Small("${entry.categoryNameSnapshot} · $saved sets")
+                            }
+                            if(entry.completedAtEpochMs>0) Text("✓ Done",style=typeScale.labelLarge,color=Action)
+                            else Glyph(5)
+                        }
+                        Line()
+                    }
+                    item(key="add_${group.id}") {
+                        Link("Exercise",Modifier.padding(bottom=16.dp),icon=13) { addForGroup=group.id }
+                        Line()
+                    }
                 }
             }
-            items(workoutExercises.filter { it.muscleGroupIdSnapshot == group.id }, key = { it.id }) { item ->
-                WorkoutExerciseRow(
-                    item = item,
-                    sets = setsByExercise[item.id].orEmpty(),
-                    onOpen = { selectedExerciseId = item.id },
-                )
+            Footer(if(editingCompleted) "Done" else "Finish workout") {
+                if(editingCompleted) onFinished(workout.id) else confirmFinish=true
             }
         }
     }
-
     if (addForGroup != null) {
         val groupId = addForGroup!!
         var query by rememberSaveable(groupId) { mutableStateOf("") }
@@ -261,87 +217,42 @@ fun ActiveWorkoutScreen(
                 target != null && (exercise.name.contains(term, true) || target.name.contains(term, true))
             }.groupBy { it.categoryId }
         }
-        SummitDialog(
-            onDismissRequest = { addForGroup = null },
-            title = { Text(groups.firstOrNull { it.id == groupId }?.name ?: "Add exercise") },
-            text = {
-                Column {
-                    androidx.compose.material3.OutlinedTextField(
-                        value = query, onValueChange = { query = it }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(), label = { Text("Find exercise") },
-                        trailingIcon = { if (query.isNotEmpty()) FluidTextButton({ query = "" }) { Text("Clear") } }
-                    )
-                    if (options.isEmpty()) Text(if (query.isBlank()) "Add exercises in Library." else "No matching exercises.")
-                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                        categories.filter { it.id in options }.forEach { category ->
-                            item(key = category.id) {
-                                Column {
-                                    Text(category.name, style = MaterialTheme.typography.titleSmall)
-                                    ProgressIndicator(weeklyCounts[category.id] ?: 0, category.weeklyMinimum)
-                                }
+        Overlay({ addForGroup=null }) { close ->
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(groups.firstOrNull { it.id==groupId }?.name ?: "Exercise",
+                    Modifier.weight(1f).padding(top=21.dp,bottom=12.dp),style=typeScale.headlineMedium)
+                GlyphButton(12,"Close",action=close)
+            }
+            Field("Exercise or target",query,search=true) { query=it }
+            if (options.isEmpty()) Copy(if(query.isBlank()) "Add exercises in Library." else "No matches. Clear search to try again.")
+            else Panel {
+                categories.filter { it.id in options }.forEach { target ->
+                    Column(Modifier.padding(vertical=10.dp)) {
+                        TargetReadout(target.displayLabel(),weeklyCounts[target.id] ?: 0,target.weeklyMinimum,false)
+                        options[target.id].orEmpty().forEach { exercise ->
+                            Row(Modifier.fillMaxWidth().heightIn(min=55.dp).tap({
+                                addForGroup=null
+                                scope.launch { selectedExerciseId=repository.addExercise(workout.id,exercise.id) }
+                            }).padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Text(exercise.name,Modifier.weight(1f),color=Action,style=typeScale.labelLarge)
+                                if(lastPickedByCategory[target.id]==exercise.id) Small("Picked last time") else Glyph(13)
                             }
-                            items(options[category.id].orEmpty(), key = { it.id }) { exercise ->
-                                FluidTextButton(onClick = {
-                                    addForGroup = null
-                                    scope.launch {
-                                        selectedExerciseId = repository.addExercise(workout.id, exercise.id)
-                                    }
-                                }, modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth()) {
-                                        Text(exercise.name)
-                                        if (lastPickedByCategory[category.id] == exercise.id) {
-                                            Text("Picked last time", style = MaterialTheme.typography.labelSmall)
-                                        }
-                                    }
-                                }
-                            }
+                            Line()
                         }
                     }
                 }
-            },
-            confirmButton = { FluidTextButton(onClick = { addForGroup = null }) { Text("Close") } },
-        )
-    }
-
-    if (confirmFinish) {
-        SummitDialog(
-            onDismissRequest = { confirmFinish = false },
-            title = { Text("Finish workout?") },
-            text = {
-                val drafts = loggedSets.count { !it.hasRequiredValues() }
-                Text(when {
-                    loggedSets.isEmpty() -> "This workout has no sets. Save it to history anyway?"
-                    drafts > 0 -> "$drafts unfinished sets will stay in history as drafts. They won’t count toward targets."
-                    else -> "The workout and its sets will stay in your history."
-                })
-            },
-            confirmButton = {
-                FluidTextButton(onClick = {
-                    confirmFinish = false
-                    onFinished(workout.id)
-                }) { Text("Finish") }
-            },
-            dismissButton = { FluidTextButton(onClick = { confirmFinish = false }) { Text("Keep training") } },
-        )
-    }
-}
-
-@Composable
-private fun WorkoutExerciseRow(
-    item: WorkoutExercise,
-    sets: List<LoggedSet>,
-    onOpen: () -> Unit,
-) {
-    LedgerRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clickable(onClick = onOpen)) {
-        Row(modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(item.exerciseNameSnapshot, style = MaterialTheme.typography.titleMedium)
-                Text("${sets.count { it.completedAtEpochMs > 0 && it.hasRequiredValues() }} sets · ${item.categoryNameSnapshot}",
-                    style = MaterialTheme.typography.bodySmall)
             }
-            Text(if (item.completedAtEpochMs > 0) "✓ Done" else "Open  →",
-                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+    if (confirmFinish) {
+        val drafts=loggedSets.count { !it.hasRequiredValues() }
+        Confirm("Finish workout?",when {
+            drafts>0 -> "$drafts incomplete sets will stay in History as drafts."
+            loggedSets.isEmpty() -> "This will save an empty workout."
+            else -> "${loggedSets.size} sets will count toward your training week."
+        },"Finish","Keep training",{confirmFinish=false}) {
+            confirmFinish=false
+            onFinished(workout.id)
         }
     }
 }
@@ -367,68 +278,46 @@ private fun ExerciseEntryScreen(
     val priorPerformance by remember(item.exerciseIdSnapshot, workoutStartEpochMs) {
         database.dao().observePriorExercisePerformance(item.exerciseIdSnapshot, workoutStartEpochMs)
     }.collectAsState(initial = emptyList())
-    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    FluidTextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("← Exercises") }
-                    SessionClock(workout, compact = true)
-                }
-                Caption(item.categoryNameSnapshot)
-                Text(item.exerciseNameSnapshot, style = MaterialTheme.typography.headlineMedium)
-                Text("${sets.count { it.completedAtEpochMs > 0 && it.hasRequiredValues() }} completed sets")
-            }
-        }
-        if (priorPerformance.isEmpty()) item {
-            Text("No earlier sets recorded for this exercise.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-        if (priorPerformance.isNotEmpty()) item {
-            LedgerRow(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Caption("Last session")
-                    val last = priorPerformance.first().workoutId
-                    Text(priorPerformance.takeWhile { it.workoutId == last }.joinToString("  /  ") { it.set.description() })
-                    FluidTextButton({ showStats = !showStats }) {
-                        Text(if (showStats) "Hide comparison" else "Compare sessions")
-                        Chevron(showStats)
-                    }
-                    SummitReveal(showStats) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val best = bestSets(priorPerformance.map { it.set }).take(3)
-                            if (best.isNotEmpty()) Text("Best · ${best.joinToString("  /  ") { it.description() }}",
-                                style = MaterialTheme.typography.bodySmall)
-                            priorPerformance.groupBy { it.workoutId }.values.take(3).forEach { session ->
-                                val date = DateTimeFormatter.ofPattern("d MMM yyyy").format(
-                                    Instant.ofEpochMilli(session.first().workoutStartedAtEpochMs).atZone(ZoneId.systemDefault()))
-                                Text("$date · ${session.joinToString("  /  ") { it.set.description() }}",
-                                    style = MaterialTheme.typography.bodySmall)
+    Column(modifier.fillMaxSize()) {
+        Top(onBack,"Exercises") { SessionClock(workout,true) }
+        LazyColumn(Modifier.weight(1f).arrival(340,1),contentPadding=pagePadding) {
+            item {
+                Heading(item.exerciseNameSnapshot,"${item.muscleGroupNameSnapshot} / ${item.categoryNameSnapshot}")
+                Panel {
+                    Text("Last session",fontWeight=FontWeight.Bold)
+                    if(priorPerformance.isEmpty()) Copy("No previous sets")
+                    else {
+                        val last=priorPerformance.first().workoutId
+                        Copy(priorPerformance.takeWhile { it.workoutId==last }.joinToString(" · ") { it.set.description() })
+                        Row(Modifier.heightIn(min=48.dp).tap({showStats=!showStats}),verticalAlignment=Alignment.CenterVertically) {
+                            Text(if(showStats) "Hide comparison" else "Compare sessions",style=typeScale.labelLarge,color=Action)
+                            Chevron(showStats)
+                        }
+                        Reveal(showStats) {
+                            Column {
+                                Text("Best · "+bestSets(priorPerformance.map { it.set }).take(3).joinToString(" · ") { it.description() })
+                                priorPerformance.groupBy { it.workoutId }.values.take(3).forEach { session ->
+                                    Copy(dateLabel(session.first().workoutStartedAtEpochMs)+"　"+session.joinToString(", ") { it.set.description() })
+                                }
                             }
                         }
                     }
                 }
+                Section("${sets.count { it.completedAtEpochMs>0 && it.hasRequiredValues() }} saved sets")
             }
-        }
-        itemsIndexed(sets, key = { _, set -> set.id }) { index, set ->
-            LedgerRow(modifier = Modifier.fillMaxWidth()) {
-                if (set.completedAtEpochMs > 0 && index != sets.lastIndex && editingSet != set.id) {
-                    Row(Modifier.fillMaxWidth().clickable { editingSet = set.id }.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text("✓  ${index + 1}", color = Amber)
-                        Text(set.description(), Modifier.weight(1f).padding(horizontal = 14.dp))
-                        Text("Edit", color = Latte)
+            itemsIndexed(sets,key={ _,set -> set.id }) { index,set ->
+                if(set.completedAtEpochMs>0 && index!=sets.lastIndex && editingSet!=set.id) {
+                    ActionText("✓　${index+1}　${set.description()}","Edit") { editingSet=set.id }
+                } else {
+                    Column(Modifier.arrival().padding(top=8.dp,bottom=16.dp)) {
+                        SetEditor(index+1,set,repository)
+                        if(editingSet==set.id && index!=sets.lastIndex && set.completedAtEpochMs>0)
+                            Link("Done editing") { editingSet=null }
                     }
-                } else Column(Modifier.padding(16.dp)) {
-                    SetEditor(index + 1, set, repository)
-                    if (editingSet == set.id && index != sets.lastIndex && set.completedAtEpochMs > 0) {
-                        FluidTextButton({ editingSet = null }) { Text("Done editing") }
-                    }
+                    Line()
                 }
             }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
                 val last = sets.lastOrNull()
                 fun append(source: LoggedSet?) {
                     if (adding) return
@@ -444,47 +333,33 @@ private fun ExerciseEntryScreen(
                         } finally { adding = false }
                     }
                 }
-                if (setNotice.isNotEmpty()) Text(setNotice, color = Latte)
-                FluidOutlinedButton({ append(null) }, Modifier.fillMaxWidth(), enabled = !adding) {
-                    Text(if (last == null) "+  Add first set" else "+  Add set")
-                }
-                if (last != null && last.completedAtEpochMs > 0 && last.hasRequiredValues()) {
-                    FluidTextButton({ append(last) }, Modifier.fillMaxWidth(), enabled = !adding) {
-                        Text("Repeat last set · ${last.description()}")
+                if(setNotice.isNotEmpty()) Panel { Text(setNotice) }
+                Actions {
+                    Link(if(last==null) "+ Add first set" else "+ Add set",Modifier.weight(1f),enabled=!adding) { append(null) }
+                    if(last!=null && last.completedAtEpochMs>0 && last.hasRequiredValues()) {
+                        VerticalDivider(color=Rule)
+                        Link("Repeat last set",Modifier.weight(1f),enabled=!adding) { append(last) }
                     }
                 }
-                FluidButton(onClick = {
-                    scope.launch {
-                        if (repository.setExerciseCompleted(item.id, true)) onBack()
-                    }
-                }, enabled = !adding && canCompleteExercise(sets),
-                    modifier = Modifier.fillMaxWidth()) { Text("Complete exercise") }
-                if (sets.any { !it.hasRequiredValues() }) Text("Finish every set before completing this exercise.")
-                FluidTextButton(onClick = {
-                    if (sets.isEmpty()) scope.launch { repository.removeExercise(item); onBack() }
-                    else confirmRemove = true
-                }) { Text("Remove exercise", color = MaterialTheme.colorScheme.error) }
+                if(sets.any { !it.hasRequiredValues() }) Small("Fill in each draft to complete this exercise.")
+                Link("Remove exercise",color=Danger) {
+                    if(sets.isEmpty()) scope.launch { repository.removeExercise(item); onBack() }
+                    else confirmRemove=true
+                }
             }
         }
+        Footer("Complete exercise",!adding && canCompleteExercise(sets)) {
+            scope.launch { if(repository.setExerciseCompleted(item.id,true)) onBack() }
+        }
     }
-    if (confirmRemove) {
-        SummitDialog(
-            onDismissRequest = { confirmRemove = false },
-            title = { Text("Remove exercise and sets?") },
-            text = { Text("This removes ${sets.size} logged sets from this workout.") },
-            confirmButton = {
-                FluidTextButton(onClick = {
-                    confirmRemove = false
-                    scope.launch { repository.removeExercise(item); onBack() }
-                }) { Text("Remove") }
-            },
-            dismissButton = { FluidTextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
-        )
+    if(confirmRemove) Confirm("Remove exercise and sets?","${sets.size} sets will be removed.","Remove",dismiss={confirmRemove=false}) {
+        confirmRemove=false
+        scope.launch { repository.removeExercise(item); onBack() }
     }
 }
 
 @Composable
-private fun SessionClock(workout: Workout, compact: Boolean) {
+internal fun SessionClock(workout: Workout, compact: Boolean) {
     var now by remember(workout.id, workout.timerRunning) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(workout.id, workout.timerRunning) {
         while (workout.timerRunning && workout.finishedAtEpochMs == null) {
@@ -492,9 +367,8 @@ private fun SessionClock(workout: Workout, compact: Boolean) {
             delay(1000L - workout.elapsedAt(now).coerceAtLeast(0L) % 1000L)
         }
     }
-    Text(formatDuration(workout.elapsedAt(now)), fontFamily = FontFamily.Monospace,
-        color = if (compact) Amber else Oat,
-        style = if (compact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.headlineLarge)
+    val size = if (compact) { if (LocalConfiguration.current.screenWidthDp<366) 15 else 20 } else 30
+    Text(formatDuration(workout.elapsedAt(now)), color=Action, style=type(size,size+6,FontWeight.Bold,0f,true))
 }
 
 fun formatDuration(elapsedMs: Long): String {

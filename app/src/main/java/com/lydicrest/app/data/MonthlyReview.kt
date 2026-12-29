@@ -43,7 +43,8 @@ data class MonthlyReview(
     val priorGroups: Map<String, Int>,
     val comparable: Int,
     val gains: List<Gain>,
-    val exerciseCounts: Map<String, Int>
+    val exerciseCounts: Map<String, Int>,
+    val setsByDay: Map<Int, Int> = emptyMap()
 )
 
 // Sessions follow their start date. Set totals follow completion, as on Home.
@@ -69,6 +70,7 @@ fun monthlyReview(period: ReviewPeriod, workouts: List<Workout>, sets: List<Revi
         current.size, current.sumOf { it.elapsedBeforeRunMs }, days, now.size,
         before.size, prior.size, prior.sumOf { it.elapsedBeforeRunMs },
         now.groupingBy { it.groupId }.eachCount(), before.groupingBy { it.groupId }.eachCount(),
-        matches.keys.map { it.first }.distinct().size, gains, now.groupingBy { it.exerciseId }.eachCount()
+        matches.keys.map { it.first }.distinct().size, gains, now.groupingBy { it.exerciseId }.eachCount(),
+        now.groupingBy { Instant.ofEpochMilli(it.set.completedAtEpochMs).atZone(period.zone).dayOfMonth }.eachCount()
     )
 }

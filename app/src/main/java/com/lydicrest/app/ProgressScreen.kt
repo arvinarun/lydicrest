@@ -1,39 +1,47 @@
 package com.lydicrest.app
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.activity.compose.BackHandler
 import com.lydicrest.app.data.*
-import java.time.Instant
-import java.time.YearMonth
-import java.time.ZoneId
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.*
 import java.time.format.DateTimeFormatter
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 
-@Composable
-fun ProgressScreen(database: AppDatabase, groups: List<MuscleGroup>, nowEpochMs: Long) {
+private val monthName=DateTimeFormatter.ofPattern("MMMM yyyy")
+@Composable fun ProgressScreen(database: AppDatabase, groups: List<MuscleGroup>, nowEpochMs: Long,
+    selectedExerciseId: String?, select:(String?)->Unit) {
     val dao = database.dao()
     val exercises by LocalTabData.current.exercises.collectAsState()
-    var selectedExerciseId by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = exercises.firstOrNull { it.id == selectedExerciseId }
     val overview = rememberLazyListState()
     var monthOffset by rememberSaveable { mutableStateOf(0) }
@@ -45,40 +53,34 @@ fun ProgressScreen(database: AppDatabase, groups: List<MuscleGroup>, nowEpochMs:
         val today = Instant.ofEpochMilli(nowEpochMs).atZone(zone).toLocalDate()
         ReviewPeriod(YearMonth.from(today).plusMonths(monthOffset.toLong()), today, zone)
     }
-    BackHandler(selected != null) { selectedExerciseId = null }
-    if (selected != null) {
-        val detail = rememberLazyListState()
-        val history by remember(dao, selected.id) { dao.observeExercisePerformance(selected.id) }
-            .collectAsState(initial = emptyList())
-        LazyColumn(state = detail, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Column {
-                    Heading(selected.name, "All sessions", { selectedExerciseId = null })
-                    Text("${history.size} completed sets")
-                }
-            }
-            if (history.isEmpty()) item { EmptyNote("No recorded sets", "Completed sets for this exercise will appear here.") }
-            if (history.isNotEmpty()) item {
-                val months = remember(history, period) { exerciseMonths(history.map { it.set }, period) }
-                ExerciseTrend(months)
-            }
-            if (history.isNotEmpty()) item {
-                LedgerRow(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Best logged", style = MaterialTheme.typography.titleMedium)
-                        bestSets(history.map { it.set }).forEach { Text(it.description()) }
+    BackHandler(selectedExerciseId!=null) { select(null) }
+    if (selectedExerciseId!=null) {
+        Column {
+            Top({ select(null) })
+            if (selected==null) return@Column
+            val history by remember(dao,selected.id) { dao.observeExercisePerformance(selected.id) }
+                .collectAsState(initial=emptyList())
+            val sessions=remember(history) { history.groupBy { it.workoutId }.values.sortedByDescending { it.first().workoutStartedAtEpochMs } }
+            LazyColumn(Modifier.fillMaxSize().arrival(340,1),contentPadding=pagePadding) {
+                item {
+                    Heading(selected.name,"${history.size} completed sets")
+                    if(history.isEmpty()) Copy("No recorded sets")
+                    else {
+                        val months=remember(history,period) { exerciseMonths(history.map { it.set },period) }
+                        ExerciseTrend(months)
+                        Section("Best logged")
+                        Text(bestSets(history.map { it.set }).joinToString(" · ") { it.description() })
+                        Section("All sessions")
                     }
                 }
-            }
-            items(history, key = { it.set.id }) { entry ->
-                LedgerRow(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(vertical = 12.dp)) {
-                        Text(entry.set.description(), style = MaterialTheme.typography.titleMedium)
-                        Text(DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm").format(
-                            Instant.ofEpochMilli(entry.workoutStartedAtEpochMs).atZone(ZoneId.systemDefault()),
-                        ))
+                items(sessions,key={ it.first().workoutId }) { session ->
+                    Column(Modifier.arrival().padding(top=8.dp,bottom=16.dp)) {
+                        Text(dateLabel(session.first().workoutStartedAtEpochMs),fontWeight=FontWeight.Bold)
+                        session.sortedBy { it.set.sortOrder }.forEachIndexed { i,row ->
+                            Copy("${i+1}　${row.set.description()}")
+                        }
                     }
+                    Line()
                 }
             }
         }
@@ -98,235 +100,164 @@ fun ProgressScreen(database: AppDatabase, groups: List<MuscleGroup>, nowEpochMs:
         exercises.filter { it.name.contains(search.trim(), ignoreCase = true) }
             .sortedByDescending { report?.exerciseCounts?.get(it.id) ?: 0 }
     }
-    LazyColumn(state = overview, modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyColumn(state=overview,modifier=Modifier.fillMaxSize(),contentPadding=pagePadding) {
         item {
-            Caption("Monthly totals")
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                MonthArrow("Previous", true) { monthOffset-- }
-                Text(period.month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
-                    Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                MonthArrow("Next", monthOffset < 0) { monthOffset++ }
+            Heading("Progress","Monthly totals")
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+                GlyphButton(6,"Previous month") { monthOffset-- }
+                Text(period.month.format(monthName),Modifier.weight(1f),style=typeScale.titleLarge,textAlign=TextAlign.Center)
+                GlyphButton(5,"Next month",monthOffset<0) { monthOffset++ }
             }
-            if (monthOffset < 0) FluidTextButton({ monthOffset = 0 }) { Text("This month") }
+            if (monthOffset<0) Link("This month") { monthOffset=0 }
         }
-        if (report == null) {
-            item { Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(26.dp))
-            } }
-        } else {
-            item {
-                Panel {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        val previous = period.previous.format(DateTimeFormatter.ofPattern("MMM yyyy"))
-                        Caption(if (monthOffset == 0) "Compared with $previous · days 1–${period.previousDays}"
-                            else "Compared with $previous")
-                        Row(Modifier.fillMaxWidth()) {
-                            Total("Sets", report.setCount, report.priorCount)
-                            Total("Workouts", report.sessions, report.priorSessions)
-                            Total("Minutes", (report.timeMs / 60000).toInt(), (report.priorTimeMs / 60000).toInt())
-                        }
-                        HorizontalDivider()
-                        Row(Modifier.fillMaxWidth().selectableGroup()) {
-                            Ring("Days", report.days.size, period.days, Amber, tab == 0) { tab = 0 }
-                            Ring("Groups", groups.count { it.id in report.groups }, groups.size, Latte, tab == 1) { tab = 1 }
-                            Ring("Improved", report.gains.size, report.comparable, Color(0xFFC9A298), tab == 2) { tab = 2 }
-                        }
-                    }
-                }
+        if(report==null) item { Loading("Preparing report…") }
+        else {
+            item(key="month_${period.month}") {
+                MonthPanel(report,period)
+                Rail(listOf("Days","Groups","Improved"),tab,counts=listOf(
+                    "${report.days.size} / ${period.days}",
+                    "${groups.count { it.id in report.groups }} / ${groups.size}",
+                    if(report.comparable==0) "—" else "${report.gains.size} / ${report.comparable}"
+                )) { tab=it }
             }
-            item {
-                when (tab) {
-                    0 -> TrainingDays(report, period)
-                    1 -> Distribution(report, groups)
-                    else -> Improvements(report, names) { selectedExerciseId = it }
-                }
-            }
-        }
-        item {
-            HorizontalDivider()
-            Spacer(Modifier.height(16.dp))
-            Caption("Exercise trends")
-            OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Find an exercise") },
-                trailingIcon = { if (search.isNotEmpty()) FluidTextButton({ search = "" }) { Text("Clear") } })
-        }
-        items(if (showAll || search.isNotBlank()) choices else choices.take(4), key = { it.id }) { exercise ->
-            val count = report?.exerciseCounts?.get(exercise.id) ?: 0
-            ExerciseRow(exercise.name, if (count == 0) "All time  →" else "$count sets  →") {
-                selectedExerciseId = exercise.id
-            }
-        }
-        if (choices.isEmpty() && search.isNotBlank()) item { Text("No matching exercises", color = Mist) }
-        if (choices.size > 4 && search.isBlank()) item {
-            FluidTextButton({ showAll = !showAll }) { Text(if (showAll) "Show fewer" else "All exercises"); Chevron(showAll) }
-        }
-    }
-}
-
-@Composable
-private fun ExerciseTrend(months: Map<YearMonth, List<LoggedSet>>) {
-    val last = months.keys.last()
-    var focus by rememberSaveable(last) { mutableIntStateOf(5) }
-    val peak = months.values.maxOf { it.size }.coerceAtLeast(1)
-    val active = months.entries.elementAt(focus)
-    Panel {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Caption("Sets · six months")
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val barWidth = (maxWidth / 6).coerceAtLeast(48.dp)
-                Row(Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true).selectableGroup()) {
-                    months.entries.forEachIndexed { index, (month, sets) ->
-                        val selected = index == focus
-                        val tint = if (selected) Amber else Mist
-                        Column(Modifier.width(barWidth).selectable(selected, role = Role.Tab, onClick = { focus = index }),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(sets.size.toString(), color = tint, style = MaterialTheme.typography.bodySmall)
-                            Box(Modifier.height(64.dp), contentAlignment = Alignment.BottomCenter) {
-                                Spacer(Modifier.width(13.dp).height((2 + 58f * sets.size / peak).dp)
-                                    .background(if (selected) Amber else Color(0xFF746760),
-                                        androidx.compose.foundation.shape.RoundedCornerShape(5.dp)))
-                            }
-                            Text(month.format(DateTimeFormatter.ofPattern("MMM")), color = tint,
-                                style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-            }
-            Text(active.key.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleMedium)
-            if (active.value.isEmpty()) Text("No sets this month", color = Mist)
-            else bestSets(active.value).forEach { Text("Best · ${it.description()}", color = Latte) }
-        }
-    }
-}
-
-@Composable
-private fun MonthArrow(label: String, enabled: Boolean, go: () -> Unit) {
-    IconButton(onClick = go, enabled = enabled, modifier = Modifier.semantics { contentDescription = label }) {
-        Text(if (label == "Previous") "‹" else "›", style = MaterialTheme.typography.headlineLarge)
-    }
-}
-
-@Composable
-private fun RowScope.Total(label: String, value: Int, before: Int) {
-    val delta = value - before
-    Column(Modifier.weight(1f)) {
-        Text(label, color = Mist, style = MaterialTheme.typography.bodySmall)
-        Text(value.toString(), style = MaterialTheme.typography.headlineMedium)
-        Text(if (delta > 0) "+$delta" else if (delta == 0) "Same" else delta.toString(),
-            color = if (delta > 0) Latte else Mist, style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
-private fun RowScope.Ring(label: String, value: Int, total: Int, color: Color, active: Boolean, select: () -> Unit) {
-    val ratio = animateFloatAsState(if (total > 0) value.toFloat() / total else 0f,
-        tween(320, easing = glide), label = label)
-    Column(Modifier.weight(1f).selectable(active, role = Role.Tab, onClick = select).padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.widthIn(max = 94.dp).fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = 5.dp.toPx()
-                val diameter = size.minDimension - stroke
-                drawCircle(Color(0xFF484445), diameter / 2, style = Stroke(stroke))
-                if (ratio.value > 0f) drawArc(color, -90f, ratio.value * 360f, false,
-                    Offset(stroke/2, stroke/2), Size(diameter, diameter), style = Stroke(stroke, cap = StrokeCap.Round))
-            }
-            Text(if (total == 0) "—" else "$value/$total", style = MaterialTheme.typography.labelLarge)
-        }
-        Text(label, color = if (active) Cream else Mist, style = MaterialTheme.typography.labelMedium)
-        Spacer(Modifier.width(22.dp).height(2.dp).background(if (active) color else Color.Transparent))
-    }
-}
-
-@Composable
-private fun TrainingDays(report: MonthlyReview, period: ReviewPeriod) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Training rhythm", style = MaterialTheme.typography.titleLarge)
-        Text("${report.days.size} training days · ${formatDuration(report.timeMs)} total", color = Mist)
-        if (report.days.isEmpty()) {
-            Text("Finish a workout to light up a day. Tap Groups or Improved to explore those rings.", color = Mist)
-        } else {
-            val start = period.month.atDay(1).dayOfWeek.value - 1
-            val weeks = (start + period.month.lengthOfMonth() + 6) / 7
-            Column(Modifier.fillMaxWidth().clearAndSetSemantics {
-                contentDescription = "Training days: " + report.days.keys.sorted().joinToString()
-            }) {
-                Row(Modifier.fillMaxWidth()) {
-                    "MTWTFSS".forEach { day ->
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            Text(day.toString(), color = Mist, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-                repeat(weeks) { week ->
-                    Row(Modifier.fillMaxWidth()) {
-                        repeat(7) { column ->
-                            val day = week * 7 + column - start + 1
-                            val trained = day in report.days
-                            Box(Modifier.weight(1f).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
-                                if (day in 1..period.month.lengthOfMonth()) {
-                                    Box(Modifier.sizeIn(minWidth = 30.dp, minHeight = 30.dp)
-                                        .background(if (trained) Mocha else Color.Transparent,
-                                            androidx.compose.foundation.shape.CircleShape),
-                                        contentAlignment = Alignment.Center) {
-                                        Text(day.toString(), color = when {
-                                            trained -> Cream
-                                            day > period.days -> Mist.copy(alpha = .45f)
-                                            else -> Mist
-                                        }, style = MaterialTheme.typography.bodySmall)
+            item(key="analysis_$tab") {
+                Column(Modifier.arrival(250)) {
+                    when(tab) {
+                        0 -> Calendar(report,period)
+                        1 -> {
+                            Section("Muscle coverage")
+                            if(report.setCount==0) Copy("No completed sets this month.")
+                            groups.filter { it.id in report.groups || it.id in report.priorGroups }
+                                .sortedByDescending { report.groups[it.id] ?: 0 }.forEach { group ->
+                                    val n=report.groups[group.id] ?: 0
+                                    Column(Modifier.arrival().padding(top=8.dp,bottom=16.dp)) {
+                                        Text("${group.name} · $n sets · ${n*100L/report.setCount.coerceAtLeast(1)}%")
+                                        ProgressIndicator(n,report.setCount)
+                                        Small("Previously ${report.priorGroups[group.id] ?: 0}")
                                     }
+                                    Line()
                                 }
+                        }
+                        else -> {
+                            Section("Improved bests")
+                            if(report.gains.isEmpty()) Copy(if(report.comparable>0) "No higher results yet." else "No comparable measurements yet.")
+                            report.gains.forEach { gain ->
+                                val label="${names[gain.exerciseId] ?: "Exercise"}　${gain.before.description()} → ${gain.after.description()}"
+                                if (gain.exerciseId in names) ActionText(label) { select(gain.exerciseId) } else Copy(label)
                             }
                         }
                     }
                 }
             }
-            Text("Highlighted days include a finished workout. Sets count on the day you logged them.",
-                style = MaterialTheme.typography.bodySmall, color = Mist)
         }
-    }
-}
-
-@Composable
-private fun Distribution(report: MonthlyReview, groups: List<MuscleGroup>) {
-    val missed = groups.filter { it.id in report.priorGroups && it.id !in report.groups }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Where your sets went", style = MaterialTheme.typography.titleLarge)
-        if (missed.isNotEmpty()) {
-            Text("Trained last period, no sets yet · " + missed.joinToString { it.name }, color = Latte)
+        item {
+            Section("Exercise trends")
+            Field("Search exercises",search,search=true) { search=it }
+            if (choices.isEmpty() && search.isNotBlank()) Copy("No matching exercises")
         }
-        if (report.setCount == 0) Text("No completed sets this month.", color = Mist)
-        groups.filter { it.id in report.groups }.sortedByDescending { report.groups[it.id] }.forEach { group ->
-            val count = report.groups.getValue(group.id)
-            val share = count.toFloat() / report.setCount
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(group.name, Modifier.weight(1f))
-                Text("$count sets · ${(share * 100).toInt()}%", color = Mist)
+        items(if(showAll || search.isNotBlank()) choices else choices.take(4), key={ it.id }) { exercise ->
+            val count=report?.exerciseCounts?.get(exercise.id) ?: 0
+            Row(Modifier.fillMaxWidth().heightIn(min=55.dp).tap({ select(exercise.id) }).padding(vertical=12.dp),
+                horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text(exercise.name,Modifier.weight(1f),style=typeScale.labelLarge,color=Action)
+                Small(if(count==0) "All time" else "$count sets")
+                Glyph(5)
             }
-            LinearProgressIndicator(progress = { share }, modifier = Modifier.fillMaxWidth())
+            Line()
+        }
+        if(choices.size>4 && search.isBlank()) item { Link(if(showAll) "Show fewer" else "All exercises") { showAll=!showAll } }
+    }
+}
+@Composable private fun MonthPanel(report:MonthlyReview,period:ReviewPeriod) {
+    val shape=RoundedCornerShape(17.dp)
+    val series=List(period.days) { report.setsByDay[it+1] ?: 0 }
+    val peak=series.maxOrNull()?.coerceAtLeast(1) ?: 1
+    Column(Modifier.fillMaxWidth().padding(top=8.dp,bottom=16.dp).arrival(390)
+        .clip(shape).highGradient(125,0f to Wash,.58f to SurfaceTone,1f to Wash)
+        .border(1.dp,Color(0x1fc4d6e4),shape).padding(19.dp,18.dp,19.dp,14.dp)) {
+        Small("vs ${period.previous.format(monthName)} · 1–${period.previousDays}")
+        Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+            Total("Sets",report.setCount,report.priorCount,Action)
+            Total("Workouts",report.sessions,report.priorSessions,Sage)
+            Total("Minutes",(report.timeMs/60000).toInt(),(report.priorTimeMs/60000).toInt(),Plum)
+        }
+        val anim=remember { Animatable(0f) }
+        val duration=520+8*(series.size-1)
+        LaunchedEffect(series) { anim.snapTo(0f); anim.animateTo(1f,tween(duration,easing=LinearEasing)) }
+        Canvas(Modifier.padding(top=12.dp).fillMaxWidth().height(36.dp).semantics {
+            contentDescription="Daily sets: "+series.joinToString()
+        }) {
+            val gap=4.dp.toPx()
+            val width=(size.width-gap*(series.size-1))/series.size
+            series.forEachIndexed { i,n ->
+                val f=glide.transform(((anim.value*duration-8*i)/520).coerceIn(0f,1f))
+                val height=(if(n==0) 3f else 5f+31f*n/peak)*density*(.05f+.95f*f)
+                drawRoundRect(if(n==0) Color(0x35ffffff) else Blue,Offset(i*(width+gap),size.height-height),
+                    Size(width,height),CornerRadius(3.dp.toPx()))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top=5.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+            Text("Daily sets",style=type(11,16),color=Muted)
+            Text(if(period.days==1) "Day 1" else "Days 1–${period.days}",style=type(11,16),color=Muted)
         }
     }
 }
-
-@Composable
-private fun Improvements(report: MonthlyReview, names: Map<String, String>, open: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Improved exercises", style = MaterialTheme.typography.titleLarge)
-        Text("Best sets compared across matching formats, units and machine settings.",
-            color = Mist, style = MaterialTheme.typography.bodySmall)
-        if (report.comparable == 0) Text("No matching exercises in both periods yet. Repeat an exercise to compare its best sets.")
-        else if (report.gains.isEmpty()) Text("No higher bests among ${report.comparable} comparable exercises.")
-        report.gains.forEach { gain ->
-            LedgerRow {
-                Column(Modifier.fillMaxWidth().clickable(enabled = gain.exerciseId in names) {
-                    open(gain.exerciseId)
-                }.padding(vertical = 12.dp)) {
-                    Text(names[gain.exerciseId] ?: "Exercise", style = MaterialTheme.typography.titleMedium)
-                    Text("${gain.before.description()}  →  ${gain.after.description()}", color = Latte)
+@Composable private fun Total(label:String,value:Int,previous:Int,tint:Color) {
+    val diff=value-previous
+    Column {
+        Text(label,style=type(14,20),color=tint)
+        Text(value.toString(),Modifier.padding(vertical=3.dp),style=typeScale.headlineLarge)
+        Text(if(diff==0) "Same" else if(diff>0) "+$diff" else diff.toString(),color=tint,style=type(14,20))
+    }
+}
+@Composable private fun Calendar(report:MonthlyReview,period:ReviewPeriod) {
+    Section("Training rhythm")
+    Copy(if(report.days.isEmpty()) "Finish a workout to mark your first day." else "${report.days.size} days · ${formatDuration(report.timeMs)}")
+    val start=period.month.atDay(1).dayOfWeek.value-1
+    Column(Modifier.arrival(390).clearAndSetSemantics { contentDescription="Training days: "+report.days.keys.sorted().joinToString() },
+        verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            "MTWTFSS".forEach { day -> Box(Modifier.weight(1f),contentAlignment=Alignment.Center) { Small(day.toString()) } }
+        }
+        repeat((start+period.month.lengthOfMonth()+6)/7) { week ->
+            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                repeat(7) { i ->
+                    val day=week*7+i-start+1
+                    Box(Modifier.weight(1f).alpha(if(day>period.days) .35f else 1f)
+                        .background(if(day in report.days) Slate else Color.Transparent,RoundedCornerShape(12.dp))
+                        .padding(vertical=9.dp),contentAlignment=Alignment.Center) {
+                        if(day in 1..period.month.lengthOfMonth()) Text(day.toString())
+                    }
                 }
             }
         }
+    }
+}
+@Composable private fun ExerciseTrend(months:Map<YearMonth,List<LoggedSet>>) {
+    var focus by rememberSaveable(months.keys.last()) { mutableIntStateOf(5) }
+    val peak=months.values.maxOf { it.size }.coerceAtLeast(1)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width=((maxWidth-30.dp)/6).coerceAtLeast(48.dp)
+        Row(Modifier.horizontalScroll(rememberScrollState(),reverseScrolling=true).selectableGroup().padding(vertical=10.dp),
+            verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            months.entries.forEachIndexed { i,(month,sets) ->
+                val active=focus==i
+                val growth=remember { Animatable(.1f) }
+                LaunchedEffect(Unit) { growth.animateTo(1f,tween(400)) }
+                Column(Modifier.width(width).tap({focus=i},checked=active,tab=true).padding(4.dp),
+                    verticalArrangement=Arrangement.spacedBy(8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text(sets.size.toString(),color=Action,style=typeScale.labelLarge)
+                    Spacer(Modifier.fillMaxWidth(.65f).height((4+90f*sets.size/peak).dp)
+                        .graphicsLayer { scaleY=growth.value;transformOrigin=TransformOrigin(.5f,1f) }
+                        .background(if(active) Blue else Color(0xff82988f),RoundedCornerShape(8.dp)))
+                    Text(month.format(DateTimeFormatter.ofPattern("MMM")),style=typeScale.labelLarge,color=Action)
+                }
+            }
+        }
+    }
+    val month=months.entries.elementAt(focus)
+    Panel {
+        Text(month.key.format(monthName),fontWeight=FontWeight.Bold)
+        Copy(bestSets(month.value).joinToString(" · ") { it.description() }.ifBlank { "No sets this month" })
     }
 }

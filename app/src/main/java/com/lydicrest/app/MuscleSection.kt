@@ -1,30 +1,37 @@
 package com.lydicrest.app
 
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.dp
-
-@Composable
-internal fun Chevron(open: Boolean) {
-    val angle = animateFloatAsState(if (open) 180f else 0f, tween(SummitFinish.Tab, easing = glide), label = "Disclosure")
-    Canvas(Modifier.size(22.dp).graphicsLayer { rotationZ = angle.value }) {
-        val u = size.width / 22
-        drawLine(Latte, Offset(6*u, 9*u), Offset(11*u, 14*u), 1.7f*u, StrokeCap.Round)
-        drawLine(Latte, Offset(11*u, 14*u), Offset(16*u, 9*u), 1.7f*u, StrokeCap.Round)
-    }
-}
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.activity.compose.BackHandler
+import com.lydicrest.app.data.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.*
+import java.time.format.DateTimeFormatter
 
 // Each path describes one side of a figure on a 64 × 100 grid.
 private val highlights = mapOf(
@@ -40,65 +47,70 @@ private val highlights = mapOf(
 )
 
 @Composable
-private fun MuscleFigure(id: String) {
-    Spacer(Modifier.size(52.dp, 80.dp).drawWithCache {
+internal fun MuscleFigure(id: String, small: Boolean = false) {
+    Spacer(Modifier.size(if (small) 34.dp else if (compact) 34.dp else 44.dp, if (small) 54.dp else 66.dp).drawWithCache {
         fun path(data: String) = PathParser().parsePathString(data).toPath()
         val outline = path("M32 3 Q39 3 37 11 L36 14 L37 17 L47 20 Q53 21 53 31 L55 38 Q58 41 59 50 L61 55 L59 58 L55 54 L53 49 L47 40 L44 32 L41 43 Q47 56 44 65 L43 71 Q46 78 42 90 L44 96 L37 96 L36 90 L35 73 L32 57")
         val rear = id == "back" || id == "triceps"
         val detail = path(if (rear) "M32 18 L32 44 M33 23 L44 26 L37 32 M33 51 Q39 55 43 51"
             else "M32 23 L42 21 M32 31 Q40 35 44 30 M32 55 L42 47 M37 71 L42 71")
         val focus = highlights[id]?.let { path(it) }
-        val ink = Stroke(1.3f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val ink = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val unit = minOf(size.width / 64f, size.height / 100f)
         onDrawBehind {
+            translate((size.width-64*unit)/2, (size.height-100*unit)/2) {
             scale(unit, unit, Offset.Zero) {
                 repeat(2) { side ->
                     scale(if (side == 0) 1f else -1f, 1f, Offset(32f, 0f)) {
-                        drawPath(outline, Mist.copy(alpha = .78f), style = ink)
-                        drawPath(detail, Mist.copy(alpha = .43f), style = ink)
+                        drawPath(outline, Muted.copy(alpha = .78f), style = ink)
+                        drawPath(detail, Muted.copy(alpha = .43f), style = ink)
                         focus?.let {
-                            drawPath(it, Amber.copy(alpha = .58f))
-                            drawPath(it, Amber, style = ink)
+                            drawPath(it, Blue.copy(alpha = .58f))
+                            drawPath(it, Blue, style = ink)
                         }
                     }
                 }
             }
         }
+        }
     })
 }
 
-@Composable
-internal fun MuscleSection(
-    id: String, name: String, expanded: Boolean, toggle: () -> Unit,
-    summary: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit
-) {
-    Panel {
-        Row(Modifier.fillMaxWidth().semantics {
-            stateDescription = if (expanded) "Expanded" else "Collapsed"
-        }.clickable(onClick = toggle).padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuscleFigure(id)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(name, style = MaterialTheme.typography.titleLarge)
-                summary()
-            }
-            Chevron(expanded)
+@Composable internal fun GroupHeader(group: MuscleGroup, count: Int, goal: Int, expanded: Boolean = false,
+    order: Int? = null, library: String? = null, toggle: () -> Unit) {
+    val chosen = order != null && order > 0
+    Row(Modifier.fillMaxWidth().heightIn(min = 91.dp).semantics {
+        if (order == null) stateDescription = if (expanded) "Expanded" else "Collapsed"
+    }.tap(toggle, fill = if (chosen) Wash else Color.Transparent, checked = order?.let { chosen })
+        .padding(vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        MuscleFigure(group.id)
+        Column(Modifier.weight(1f)) {
+            if (library != null) {
+                Text(group.name, style = typeScale.titleLarge)
+                Small(library)
+            } else TargetReadout(group.name,count,goal)
         }
-        SummitReveal(expanded) {
-            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+        if (order == null) Chevron(expanded)
+        else Box(Modifier.size(31.dp).background(if (chosen) Slate else Color.Transparent,CircleShape)
+            .border(1.dp,Color(0xff858382),CircleShape), contentAlignment = Alignment.Center) {
+            if (chosen) Text(order.toString(), fontWeight = FontWeight.Bold)
         }
     }
 }
-
-@Composable
-internal fun ExerciseRow(name: String, action: String = "", onClick: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().background(Ink.copy(alpha = .62f), RoundedCornerShape(13.dp))
-        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-        .heightIn(min = if (onClick == null) 42.dp else 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        if (action.isNotEmpty()) Text(action, color = Latte, style = MaterialTheme.typography.labelMedium)
+@Composable internal fun TargetReadout(title: String, count: Int, goal: Int, group: Boolean = true) {
+    val style = if (group) typeScale.titleLarge else type(16,23,FontWeight.Bold)
+    if (largeType) {
+        Text(title,style = style)
+        Small(qty(count,goal))
+    } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, Modifier.weight(1f), style = style)
+        Small(qty(count,goal))
     }
+    ProgressIndicator(count,goal)
+}
+internal fun TargetCategory.displayLabel() = name + when {
+    isSkill -> " · Skill"
+    isAnchor -> " · Anchor"
+    else -> ""
 }

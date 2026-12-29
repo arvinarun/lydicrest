@@ -12,6 +12,7 @@ internal class TabData(database: AppDatabase, scope: CoroutineScope) {
     private val policy = SharingStarted.WhileSubscribed(stopTimeoutMillis = 15_000, replayExpirationMillis = 0)
     val categories = dao.observeAllCategories().stateIn(scope, policy, emptyList())
     val exercises = dao.observeAllExercises().stateIn(scope, policy, emptyList())
+    val totals = dao.observeSessionTotals().stateIn(scope, policy, emptyList())
     val history = dao.observeFinishedWorkouts().stateIn(scope, policy, emptyList())
 }
 

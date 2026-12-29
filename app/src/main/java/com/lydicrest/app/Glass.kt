@@ -1,117 +1,121 @@
 package com.lydicrest.app
 
+import androidx.compose.ui.res.painterResource
+
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.activity.compose.BackHandler
+import com.lydicrest.app.data.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.*
+import java.time.format.DateTimeFormatter
 
-private val rail = Color(0xFF0C0D0F)
-private val dockSelection = Color(0xFF1D1A19)
-private val dockAccent = Color(0xFFC69C78)
-private val inactive = Mist
+// Exact 24-unit icon paths from Highline Source/Lydicrest.tsx.
+private val paths = listOf(
+  "M3 11 12 3l9 8v10h-6v-7H9v7H3Z",
+  "M4 20v-6m7 6V4m7 16V9",
+  "M3 12a9 9 0 1 0 3-6L3 9m0-6v6h6m3-1v5l3 2",
+  "M4 4v16M9 4v16m5-15 6 14",
+  "M4 7h8m4 0h4M4 17h3m4 0h9M16 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+  "M4 12h16m-7-7 7 7-7 7",
+  "M20 12H4m7 7-7-7 7-7",
+  "M6 9l6 6 6-6",
+  "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14m-6 4v6",
+  "M4 4h16v16H4zM8 9q4-4 8 0m-4 2 2-3",
+  "M5 4h14l2 4v12H3V8zM3 8h18m-11 4h4",
+  "M4 12l5 5L20 6",
+  "M6 6l12 12M18 6 6 18",
+  "M12 4v16M4 12h16",
+).map { PathParser().parsePathString(it).toPath() }
 
-@Composable
-internal fun Crest(modifier: Modifier = Modifier, tint: Color = Color.Unspecified) {
-    Icon(painterResource(R.drawable.crest), contentDescription = null, modifier = modifier, tint = tint)
+@Composable internal fun Glyph(index: Int, tint: Color = Action, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(21.dp)) {
+        scale(size.width / 24f, pivot = Offset.Zero) {
+            drawPath(paths[index], tint, style = Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
 }
-
-@Composable
-internal fun TabRail(
-    labels: List<String>, selected: Int, select: (Int) -> Unit, modifier: Modifier,
-    sharedPosition: (() -> Float)? = null,
-    icon: (@Composable (Int, Color) -> Unit)? = null
-) {
-    val position = animateFloatAsState(if (sharedPosition == null) selected.toFloat() else 0f,
-        tween(SummitFinish.Tab, easing = glide), label = "Selected tab")
-    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-    val isDock = icon != null
-    val accent = if (isDock) dockAccent else Amber
-    val surface = if (isDock) Modifier.summitSurface(SummitFinish.dock, 20, .19f)
-        else Modifier.background(rail)
-    Box(modifier.clip(RoundedCornerShape(20.dp)).then(surface).padding(4.dp)) {
-        // Move the selected surface and accent together without shifting the hit areas.
+@Composable internal fun Chevron(open: Boolean) {
+    val angle = animateFloatAsState(if (open) 180f else 0f, tween(240,easing = glide), label = "Expand")
+    Glyph(7, Ink, Modifier.graphicsLayer { rotationZ = angle.value })
+}
+@Composable internal fun Rail(labels: List<String>, index: Int, modifier: Modifier = Modifier,
+    dock: Boolean = false, counts: List<String>? = null, position: (() -> Float)? = null, choose: (Int) -> Unit) {
+    val animated = animateFloatAsState(index.toFloat(), tween(260,easing = glide), label = "Selection")
+    val sign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    Box(modifier.background(if (dock) SurfaceTone else Wash, RoundedCornerShape(if (dock) 0.dp else 16.dp))) {
+        if (dock) Line()
         Box(Modifier.matchParentSize()) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(1f / labels.size)
-                .graphicsLayer {
-                    translationX = size.width * (sharedPosition?.invoke() ?: position.value) * direction
-                }
-                .background(if (isDock) dockSelection else Color.Transparent, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.TopCenter) {
-                Spacer(Modifier.width(28.dp).height(2.dp).background(accent, RoundedCornerShape(1.dp)))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(1f/labels.size).graphicsLayer {
+                translationX = sign * size.width * (position?.invoke() ?: animated.value)
+            }, contentAlignment = Alignment.TopCenter) {
+                if (dock) Spacer(Modifier.size(38.dp,4.dp).background(Blue,
+                    RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp)))
+                else Spacer(Modifier.fillMaxSize().padding(3.dp).shadow(3.dp,RoundedCornerShape(13.dp))
+                    .background(Rule,RoundedCornerShape(13.dp)))
             }
         }
-        Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-            labels.forEachIndexed { index, label ->
-                val source = remember { MutableInteractionSource() }
-                val held by source.collectIsPressedAsState()
-                val hover by source.collectIsHoveredAsState()
-                val focused by source.collectIsFocusedAsState()
-                val scale = animateFloatAsState(if (held) .975f else 1f, tween(if (held) SummitFinish.Down else 105, easing = glide), label = "Press")
-                val active = selected == index
-                val tint by androidx.compose.animation.animateColorAsState(
-                    if (active && isDock) Amber else if (active) Latte else inactive,
-                    tween(120, easing = glide), label = "Tab tint"
-                )
-                Column(Modifier.weight(1f).graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-                    .clip(RoundedCornerShape(15.dp))
-                    .then(if (focused) Modifier.border(2.dp, Amber, RoundedCornerShape(15.dp)) else Modifier)
-                    .background(if (hover) Color(0x0EFFFFFF) else Color.Transparent)
-                    .selectable(active, interactionSource = source, indication = LocalIndication.current,
-                        role = Role.Tab, onClick = { if (!active) select(index) })
-                    .heightIn(min = 48.dp).padding(vertical = 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-                    icon?.invoke(index, tint)
-                    Text(label, color = tint, style = if (icon == null) MaterialTheme.typography.labelLarge
-                        else MaterialTheme.typography.labelMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            labels.forEachIndexed { i, label ->
+                val selected = index == i
+                val color = if (selected) Action else Muted
+                Column(Modifier.weight(1f).heightIn(min = if (dock) 72.dp else 53.dp)
+                    .tap({ if (!selected) choose(i) }, radius = if (dock) 0 else 16, checked = selected, tab = true)
+                    .padding(3.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (dock) 5.dp else 0.dp, Alignment.CenterVertically)) {
+                    if (dock) Glyph(i,color)
+                    Text(label, color = color, style = type(if (dock || compact) 12 else 14, if (dock) 15 else 20,FontWeight.SemiBold),
+                        textAlign = TextAlign.Center)
+                    if (counts!=null) Small(counts[i])
                 }
             }
         }
     }
 }
-
-@Composable
-internal fun SessionTabs(previous: Boolean, position: (() -> Float)?, switch: () -> Unit) {
-    TabRail(listOf("Current", "Previous"), if (previous) 1 else 0, { switch() },
-        Modifier.widthIn(max = 420.dp).fillMaxWidth(), sharedPosition = position)
-}
-
-@Composable
-internal fun Dock(current: Page, go: (Page) -> Unit) {
-    TabRail(Page.tabs.map { it.title }, Page.tabs.indexOf(current), { go(Page.tabs[it]) },
-        Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
-            .widthIn(max = 600.dp).fillMaxWidth()) { index, tint ->
-        val page = Page.tabs[index]
-        if (page == Page.Home) Crest(Modifier.size(22.dp), tint)
-        else Canvas(Modifier.size(22.dp)) {
-            val u = size.width / 24
-            fun line(a: Int, b: Int, c: Int, d: Int) =
-                drawLine(tint, Offset(a*u,b*u), Offset(c*u,d*u), 1.8f*u, StrokeCap.Round)
-            when (page) {
-                Page.Progress -> { line(4,20,4,15); line(9,20,9,8); line(14,20,14,12); line(19,20,19,4) }
-                Page.History -> {
-                    drawCircle(tint, 9*u, style = Stroke(1.8f*u))
-                    line(12,7,12,12); line(12,12,16,14)
-                }
-                else -> { line(4,4,4,20); line(9,4,9,20); line(14,6,19,20) }
+@Composable internal fun Top(back: (() -> Unit)? = null, label: String = "Back", date: Long? = null,
+    settings: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit = {}) {
+    Column(Modifier.background(Ground)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(gutter,4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 13.dp)) {
+            Icon(painterResource(R.drawable.crest), "Lydicrest", Modifier.size(32.dp), Blue)
+            if (back != null) {
+                Link(label, icon = 6, action = back)
+                Spacer(Modifier.weight(1f))
             }
+            if (date != null) {
+                Text(Instant.ofEpochMilli(date).atZone(ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofPattern("EEEE dd MMM")).uppercase(),
+                    Modifier.weight(1f), style = typeScale.labelSmall, textAlign = TextAlign.End, color = Muted)
+                if (settings != null) GlyphButton(4,"Settings",action = settings)
+            }
+            content()
         }
+        if (date == null) Line() else Spacer(Modifier.height(1.dp))
     }
 }

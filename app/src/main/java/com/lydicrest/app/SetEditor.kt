@@ -1,28 +1,37 @@
 package com.lydicrest.app
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.layout.Box
-
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardOptions
-import com.lydicrest.app.data.LoggedSet
-import com.lydicrest.app.data.WorkoutRepository
-import com.lydicrest.app.data.convertWeight
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.activity.compose.BackHandler
+import com.lydicrest.app.data.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.*
+import java.time.format.DateTimeFormatter
 
 internal val measurementTypes = listOf(
     "WEIGHT_REPS" to "Weight + reps",
@@ -39,7 +48,6 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
     val scope = LocalWriteScope.current
     val defaultUnit = LocalDefaultWeightUnit.current
     var type by remember(set.id) { mutableStateOf(set.measurementType) }
-    var expanded by remember(set.id) { mutableStateOf(false) }
     var weightText by remember(set.id) { mutableStateOf(set.weightValue?.toString() ?: "") }
     var weightUnit by remember(set.id, defaultUnit) { mutableStateOf(set.weightUnit ?: defaultUnit) }
     var repsText by remember(set.id) { mutableStateOf(set.reps?.toString() ?: "") }
@@ -60,119 +68,81 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
     }
     pending?.let { action ->
         val remove = action == "remove"
-        SummitDialog(onDismissRequest = { pending = null },
-            title = { Text(if (remove) "Remove set $number?" else "Change set format?") },
-            text = { Text("This clears the values for set $number.") },
-            confirmButton = { FluidTextButton({
-                pending = null
-                if (remove) scope.launch { repository.removeSet(set) } else switchFormat(action)
-            }) { Text(if (remove) "Remove" else "Change format", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { FluidTextButton({ pending = null }) { Text("Cancel") } })
+        Confirm(if (remove) "Remove set $number?" else "Change set format?",
+            if (remove && set.hasRequiredValues()) set.description() else "Values in this set will be cleared.",
+            if (remove) "Remove" else "Change format",dismiss={ pending=null }) {
+            pending=null
+            if (remove) scope.launch { repository.removeSet(set) } else switchFormat(action)
+        }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Caption("Set $number" + if (set.completedAtEpochMs > 0) "  ·  Saved" else "  ·  Draft")
-            FluidTextButton(onClick = { pending = "remove" }) { Text("Remove") }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        key(set.completedAtEpochMs > 0) {
+            Text("Set $number　"+if (set.completedAtEpochMs>0) "✓ Saved" else "· Draft",
+                Modifier.weight(1f).arrival(250).semantics { liveRegion=LiveRegionMode.Polite },fontWeight=FontWeight.Bold)
         }
-        Box {
-        FluidTextButton(onClick = { expanded = true }) {
-            Text(measurementTypes.firstOrNull { it.first == type }?.second ?: "Choose measurement")
-            Chevron(expanded)
+        GlyphButton(8,"Remove set $number") { pending="remove" }
+    }
+    Selector(measurementTypes.map { it.second },measurementTypes.indexOfFirst { it.first==type }) {
+        val code=measurementTypes[it].first
+        if (type!=code) {
+            if (listOf(weightText,repsText,durationText,machineValue).any { v -> v.isNotBlank() }) pending=code
+            else switchFormat(code)
         }
-        SummitMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            measurementTypes.forEach { (code, label) ->
-                SummitMenuItem(label, code == type, onClick = {
-                    expanded = false
-                    if (type != code) {
-                        if (listOf(weightText, repsText, durationText, machineValue).any { it.isNotBlank() })
-                            pending = code
-                        else switchFormat(code)
-                    }
-                })
-            }
-        }
-        }
-
-        if (type == "WEIGHT_REPS" || type == "ADDED_WEIGHT_REPS" || type == "WEIGHT_TIME") {
-            FluidTextButton(onClick = {
-                val nextUnit = if (weightUnit == "kg") "lb" else "kg"
-                weightText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
-                    ?.let { weightText = convertWeight(it, weightUnit, nextUnit).toString() }
-                weightUnit = nextUnit
-                val validWeight = weightText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
-                scope.launch { repository.updateSetWeight(set.id, validWeight, nextUnit) }
-            }) { Text("Unit: $weightUnit · tap to change") }
-            OutlinedTextField(
-                value = weightText,
-                onValueChange = { text ->
+    }
+    val pin=type.startsWith("PIN_")
+    val weighted=type in listOf("WEIGHT_REPS","ADDED_WEIGHT_REPS","WEIGHT_TIME")
+    val timed=type in listOf("TIME_ONLY","WEIGHT_TIME","PIN_TIME")
+    if (pin) Field("Machine label",machineLabel,next=true) { text ->
+        machineLabel=text
+        val value=machineValue.takeIf { it.isNotBlank() }
+        scope.launch { repository.updateSetMachine(set.id,text.takeIf { it.isNotBlank() },value) }
+    }
+    val load: @Composable (Modifier) -> Unit = { mod ->
+        if (pin) Field("Pin / level",machineValue,mod,next=true) { text ->
+            machineValue=text
+            val label=machineLabel.takeIf { it.isNotBlank() }
+            scope.launch { repository.updateSetMachine(set.id,label,text.takeIf { it.isNotBlank() }) }
+        } else if (weighted) Row(mod,verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            Field(if (type=="ADDED_WEIGHT_REPS") "Added weight" else "Weight",weightText,
+                Modifier.weight(1f),KeyboardType.Decimal,next=true) { text ->
                     val parsed = text.replace(',', '.').toDoubleOrNull()
                     if (text.isBlank() || (parsed != null && parsed.isFinite() && parsed >= 0)) {
                         weightText = text.replace(',', '.')
                         val selectedUnit = weightUnit
                         scope.launch { repository.updateSetWeight(set.id, parsed, selectedUnit) }
                     }
-                },
-                label = { Text(if (type == "ADDED_WEIGHT_REPS") "Additional weight ($weightUnit)" else "Weight ($weightUnit)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (type == "PIN_REPS" || type == "PIN_TIME") {
-            OutlinedTextField(
-                value = machineLabel,
-                onValueChange = { text ->
-                    machineLabel = text
-                    scope.launch { repository.updateSetMachine(set.id, text.takeIf { it.isNotBlank() }, machineValue.takeIf { it.isNotBlank() }) }
-                },
-                label = { Text("Load label") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = machineValue,
-                onValueChange = { text ->
-                    machineValue = text
-                    scope.launch { repository.updateSetMachine(set.id, machineLabel.takeIf { it.isNotBlank() }, text.takeIf { it.isNotBlank() }) }
-                },
-                label = { Text("Pin / level value") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (type == "WEIGHT_REPS" || type == "ADDED_WEIGHT_REPS" || type == "PIN_REPS" || type == "REPS_ONLY") {
-            OutlinedTextField(
-                value = repsText,
-                isError = repsText.toIntOrNull() == 0,
-                supportingText = if (repsText.toIntOrNull() == 0) { { Text("Enter at least one rep") } } else null,
-                onValueChange = { text ->
-                    if (text.isEmpty() || (text.toIntOrNull() ?: -1) >= 0) {
-                        repsText = text
-                        scope.launch { repository.updateSetReps(set.id, text.toIntOrNull()) }
-                    }
-                },
-                label = { Text("Reps") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (type == "WEIGHT_TIME" || type == "PIN_TIME" || type == "TIME_ONLY") {
-            OutlinedTextField(
-                value = durationText,
-                isError = durationText.toIntOrNull() == 0,
-                supportingText = if (durationText.toIntOrNull() == 0) { { Text("Enter at least one second") } } else null,
-                onValueChange = { text ->
-                    if (text.isEmpty() || (text.toIntOrNull() ?: -1) >= 0) {
-                        durationText = text
-                        scope.launch { repository.updateSetDuration(set.id, text.toIntOrNull()) }
-                    }
-                },
-                label = { Text("Seconds") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            }
+            Link(weightUnit,Modifier.padding(bottom=15.dp),soft=true) {
+                val nextUnit = if (weightUnit == "kg") "lb" else "kg"
+                weightText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+                    ?.let { weightText = convertWeight(it, weightUnit, nextUnit).toString() }
+                weightUnit = nextUnit
+                val validWeight = weightText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+                scope.launch { repository.updateSetWeight(set.id, validWeight, nextUnit) }
+            }
         }
     }
+    val quantity=if (timed) durationText else repsText
+    val amount: @Composable (Modifier) -> Unit = { mod ->
+        Field(if (timed) "Seconds" else "Reps",quantity,mod,KeyboardType.Number) { text ->
+            val parsed=text.toIntOrNull()
+            if (text.isEmpty() || (parsed!=null && parsed>=0)) {
+                if (timed) {
+                    durationText=text
+                    scope.launch { repository.updateSetDuration(set.id,parsed) }
+                } else {
+                    repsText=text
+                    scope.launch { repository.updateSetReps(set.id,parsed) }
+                }
+            }
+        }
+    }
+    if (largeType || (!weighted && !pin)) {
+        load(Modifier.fillMaxWidth())
+        amount(Modifier.fillMaxWidth())
+    } else Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        load(Modifier.weight(if(weighted) 1.38f else 1f))
+        amount(Modifier.weight(1f))
+    }
+    if (quantity.toIntOrNull()==0) Copy(if(timed) "Enter at least one second." else "Enter at least one rep.",true)
 }

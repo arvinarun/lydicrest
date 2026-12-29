@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.lydicrest.app.data.*
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.*
 
 class DataIntegrityTest {
@@ -36,8 +37,11 @@ class DataIntegrityTest {
         Assert.assertFalse(repo.repeatSet(row, current))
         Assert.assertEquals(2, db.dao().allLoggedSets().size)
         Assert.assertFalse(repo.deleteFinishedWorkout(id))
+        Assert.assertTrue(db.dao().observeSessionTotals().first().isEmpty())
         repo.finishWorkout(id)
+        Assert.assertEquals(SessionGroupTotal(id, "Chest", 2), db.dao().observeSessionTotals().first().single())
         Assert.assertTrue(repo.deleteFinishedWorkout(id))
+        Assert.assertTrue(db.dao().observeSessionTotals().first().isEmpty())
         Assert.assertTrue(db.dao().allLoggedSets().isEmpty())
         Assert.assertTrue(db.dao().allWorkoutExercises().isEmpty())
     }

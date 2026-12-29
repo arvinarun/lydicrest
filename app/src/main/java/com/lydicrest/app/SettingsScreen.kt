@@ -1,40 +1,55 @@
 package com.lydicrest.app
 
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.lydicrest.app.data.AppDatabase
-import com.lydicrest.app.data.SettingsRepository
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import androidx.activity.compose.BackHandler
+import com.lydicrest.app.data.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.*
+import java.time.format.DateTimeFormatter
 
-@Composable
-fun SettingsScreen(database: AppDatabase, defaultWeightUnit: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+@Composable internal fun SettingsScreen(database: AppDatabase, defaultWeightUnit: String,
+    back: () -> Unit, go: (Page) -> Unit) {
     val repository = remember(database) { SettingsRepository(database.dao()) }
     val scope = LocalWriteScope.current
-    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Heading("Settings", "Preferences", onBack)
-        LedgerRow {
-            Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Default weight unit", style = MaterialTheme.typography.titleMedium)
-                val units = listOf("kg", "lb")
-                TabRail(units, units.indexOf(defaultWeightUnit).coerceAtLeast(0), { index ->
-                    scope.launch { repository.setDefaultWeightUnit(units[index]) }
-                }, Modifier)
-                Text("New weight and bodyweight entries start in this unit. Existing entries keep their recorded unit.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column {
+        Top(back)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding)) {
+            Heading("Settings","Preferences")
+            Section("Default weight unit")
+            val units = listOf("kg","lb")
+            Rail(units,units.indexOf(defaultWeightUnit).coerceAtLeast(0)) {
+                scope.launch { repository.setDefaultWeightUnit(units[it]) }
             }
+            Copy("New entries use this unit. Your previous measurements keep their original units.")
+            Copy("Your preference is included in a full local backup.")
+            ActionRow("Bodyweight") { go(Page.Weight) }
+            ActionRow("Data & backup") { go(Page.Backup) }
         }
-        Caption("Saved on this device")
-        Text("Your unit preference is also included in full backups.", color = Mist)
     }
 }
