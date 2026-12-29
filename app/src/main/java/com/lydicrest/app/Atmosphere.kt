@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
@@ -86,7 +87,26 @@ internal fun motionEnabled(): Boolean {
     Box(Modifier.fillMaxWidth().height((270*zoom).dp).clipToBounds().background(Ground)) {
         Ridge(Modifier.matchParentSize(),0)
         phases.forEachIndexed { i, phase ->
-            Ridge(Modifier.matchParentSize().graphicsLayer {
+            // Alpha compositing clips to the layer's own bounds. Retain the SVG
+            // overhang during translation and rotation, then crop at the sky.
+            val side = when (i) {
+                0 -> (36 + 12 * zoom).dp
+                1 -> 40.dp
+                else -> 0.dp
+            }
+            val vertical = when (i) {
+                0 -> 44.dp
+                1 -> 14.dp
+                else -> 0.dp
+            }
+            Ridge(Modifier.matchParentSize().layout { measurable, constraints ->
+                val dx = side.roundToPx()
+                val dy = vertical.roundToPx()
+                val width = constraints.maxWidth
+                val height = constraints.maxHeight
+                val layer = measurable.measure(Constraints.fixed(width + 2 * dx, height + 2 * dy))
+                layout(width, height) { layer.place(-dx, -dy) }
+            }.graphicsLayer {
                 val f = if (moving) easeInOut.transform(phase.value) else .5f
                 when (i) {
                     0 -> {
@@ -102,7 +122,7 @@ internal fun motionEnabled(): Boolean {
                     }
                     else -> { translationY = (3f-7*f)*size.height/270; alpha = .45f+.55f*f }
                 }
-            },i+1)
+            }.padding(horizontal = side, vertical = vertical),i+1)
         }
         Ridge(Modifier.matchParentSize(),4)
         Column(Modifier.padding(horizontal = gutter, vertical = 4.dp)) {
