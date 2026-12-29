@@ -138,9 +138,10 @@ internal val pagePadding: PaddingValues @Composable get() = PaddingValues(start 
         contentAlignment = Alignment.Center) { Glyph(index) }
 }
 @Composable internal fun ActionRow(label: String, enabled: Boolean = true, action: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 55.dp).tap(action, enabled), verticalAlignment = Alignment.CenterVertically) {
+    val interaction=remember { MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().heightIn(min = 55.dp).tap(action, enabled,source=interaction), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = typeScale.labelLarge, color = Action)
-        Glyph(5)
+        Glyph(5,modifier=rowShift(interaction))
     }
     Line()
 }

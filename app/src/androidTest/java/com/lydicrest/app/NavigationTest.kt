@@ -53,11 +53,14 @@ class NavigationTest {
             ui.mainClock.autoAdvance = true
         }
         awaitText("Your training log is empty")
+        ui.onNodeWithText("Sample tools · Debug").assertDoesNotExist()
     }
 
     @Test fun homeRetainsExpandedTargetsAcrossTabChanges() {
         scrollTo("Chest")
         tap("Chest")
+        scrollTo("Target 2")
+        scrollTo("Target 3")
         scrollTo("Weighted dips")
         tap("History")
         tap("Home")
@@ -79,7 +82,7 @@ class NavigationTest {
         scrollTo("Improved bests")
         scrollTo("Search exercises")
         ui.onNode(hasSetTextAction()).performTextInput("Weighted dips")
-        val result = hasText("Weighted dips") and hasText("All time")
+        val result = hasText("Weighted dips") and hasText("Chest · All time")
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(result)
         ui.onNode(result).performClick()
         awaitText("0 COMPLETED SETS")
@@ -89,9 +92,14 @@ class NavigationTest {
         val chest = hasText("Chest") and hasStateDescription("Collapsed")
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(chest)
         ui.onNode(chest).performClick()
-        val dips = hasText("Weighted dips · Edit")
+        val dips = hasText("Weighted dips")
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(dips)
-        ui.onNode(dips).performClick()
+        ui.onNodeWithText("Weighted dips · Edit").assertDoesNotExist()
+        ui.onNodeWithText("+ Exercise").assertDoesNotExist()
+        ui.onAllNodesWithText("Edit target")[0].performScrollTo().performClick()
+        awaitText("Edit weekly target")
+        ui.onNodeWithText("+ Exercise").performScrollTo().assertIsDisplayed()
+        ui.onNode(dips and hasClickAction() and !hasSetTextAction()).performScrollTo().performClick()
         awaitText("Edit exercise")
         ui.onNodeWithText("Archive").assertDoesNotExist()
     }

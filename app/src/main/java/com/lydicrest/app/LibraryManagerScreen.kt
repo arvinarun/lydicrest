@@ -55,7 +55,7 @@ fun LibraryManagerScreen(
     val byTarget = remember(exercises) { exercises.groupBy { it.categoryId } }
     val visible = categories.filter { target ->
         (filter == null || filter == target.muscleGroupId) &&
-            (target.name.contains(search.trim(), true) || byTarget[target.id].orEmpty().any {
+            (target.displayLabel(categories).contains(search.trim(), true) || target.name.contains(search.trim(), true) || byTarget[target.id].orEmpty().any {
                 it.categoryId == target.id && it.name.contains(search.trim(), true)
             })
     }
@@ -89,14 +89,13 @@ fun LibraryManagerScreen(
                         targets.forEach { target ->
                             Column(Modifier.padding(vertical=10.dp)) {
                                 Row(verticalAlignment=Alignment.CenterVertically) {
-                                    Text(target.displayLabel(), Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                                    Text(target.displayLabel(categories), Modifier.weight(1f),fontWeight=FontWeight.Bold)
                                     Link("Edit target") { categoryDraft=CategoryDraft(target,group.id) }
                                 }
                                 Small("${target.weeklyMinimum} sets per week")
                                 byTarget[target.id].orEmpty().forEach { exercise ->
-                                    ActionText(exercise.name+" · Edit") { exerciseDraft=ExerciseDraft(exercise,target.id) }
+                                    Text(exercise.name, Modifier.padding(vertical=9.dp), color=Action)
                                 }
-                                Link("+ Exercise") { exerciseDraft=ExerciseDraft(null,target.id) }
                             }
                         }
                         Link("+ Weekly target") { categoryDraft=CategoryDraft(null,group.id) }
@@ -114,6 +113,8 @@ fun LibraryManagerScreen(
     categoryDraft?.let { draft ->
         CategoryEditorDialog(
             draft = draft,
+            members = byTarget[draft.existing?.id].orEmpty(),
+            edit = { exerciseDraft = ExerciseDraft(it, requireNotNull(draft.existing).id) },
             groups = groups,
             onDismiss = { categoryDraft = null },
             onSave = { groupId, name, minimum, anchor, skill ->
@@ -139,6 +140,8 @@ fun LibraryManagerScreen(
 @Composable
 private fun CategoryEditorDialog(
     draft: CategoryDraft,
+    members: List<Exercise>,
+    edit: (Exercise?) -> Unit,
     groups: List<MuscleGroup>,
     onDismiss: () -> Unit,
     onSave: (String, String, Int, Boolean, Boolean) -> Unit,
@@ -158,6 +161,11 @@ private fun CategoryEditorDialog(
         Selector(groups.map { it.name },groups.indexOfFirst { it.id==groupId }) { groupId=groups[it].id }
         Flag("Anchor",anchor) { anchor=!anchor }
         Flag("Skill work",skill) { skill=!skill }
+        if (draft.existing != null) {
+            Section("Exercises")
+            members.forEach { exercise -> ActionRow(exercise.name) { edit(exercise) } }
+            Link("+ Exercise") { edit(null) }
+        }
         Primary("Save",name.isNotBlank() && minimum!=null && minimum>=0,Modifier.padding(vertical=10.dp)) {
             onSave(groupId,name.trim(),minimum ?: 0,anchor,skill)
         }
@@ -188,7 +196,7 @@ private fun ExerciseEditorDialog(
         Small("Weekly target")
         Selector(categories.map { target ->
             val group = groups.firstOrNull { it.id==target.muscleGroupId }?.name.orEmpty()
-            "$group · ${target.name}"
+            "$group · ${target.displayLabel(categories)}"
         },categories.indexOfFirst { it.id==categoryId }) { categoryId=categories[it].id }
         Small("Default format")
         Selector(measurementTypes.map { it.second },measurementTypes.indexOfFirst { it.first==measurement }) {

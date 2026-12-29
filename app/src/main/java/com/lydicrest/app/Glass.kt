@@ -88,7 +88,7 @@ private val paths = listOf(
                     .tap({ if (!selected) choose(i) }, radius = if (dock) 0 else 16, checked = selected, tab = true)
                     .padding(3.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(if (dock) 5.dp else 0.dp, Alignment.CenterVertically)) {
-                    if (dock) Glyph(i,color)
+                    if (dock) DockGlyph(i,color,selected)
                     Text(label, color = color, style = type(if (dock || compact) 12 else 14, if (dock) 15 else 20,FontWeight.SemiBold),
                         textAlign = TextAlign.Center)
                     if (counts!=null) Small(counts[i])
@@ -119,3 +119,60 @@ private val paths = listOf(
         if (date == null) Line() else Spacer(Modifier.height(1.dp))
     }
 }
+
+// Keep each selection animation local to its canvas. A new selection cancels the old clock.
+private val switchEase = CubicBezierEasing(.42f,0f,.58f,1f)
+private val traceEase = CubicBezierEasing(0f,0f,.58f,1f)
+private val rewindEase = CubicBezierEasing(.45f,0f,.16f,1f)
+private val shelveEase = CubicBezierEasing(.38f,0f,.25f,1f)
+
+@Composable private fun DockGlyph(index:Int, tint:Color, selected:Boolean) {
+    val animate=selected && MotionOn.current
+    val duration=when(index) { 0->520; 1->610; 2->620; else->560 }
+    val clock=remember(index,animate) { Animatable(if(animate) 0f else duration.toFloat()) }
+    LaunchedEffect(clock) {
+        if(animate) clock.animateTo(duration.toFloat(),tween(duration,easing=LinearEasing))
+    }
+    val door=remember { PathMeasure().apply { setPath(paths[0],false) } }
+    val segment=remember { Path() }
+    val stroke=remember { Stroke(1.8f,cap=StrokeCap.Round,join=StrokeJoin.Round) }
+    Canvas(Modifier.size(21.dp)) {
+        val ms=clock.value
+        scale(size.width/24f,pivot=Offset.Zero) {
+            when(index) {
+                0 -> {
+                    segment.reset()
+                    door.getSegment(0f,door.length*(.12f+.88f*traceEase.transform(ms/520f)),segment,true)
+                    drawPath(segment,tint,style=stroke)
+                }
+                1 -> repeat(3) { j ->
+                    val t=((ms-65*j)/480).coerceIn(0f,1f)
+                    val height=when {
+                        t<.28f -> 1f-.55f*switchEase.transform(t/.28f)
+                        t<.6f -> .45f+.73f*switchEase.transform((t-.28f)/.32f)
+                        else -> 1.18f-.18f*switchEase.transform((t-.6f)/.4f)
+                    }
+                    val x=4f+7*j
+                    val length=when(j) { 0->6; 1->16; else->11 }
+                    scale(1f,height,Offset(x,20f)) {
+                        drawLine(tint,Offset(x,20f),Offset(x,20f-length),1.8f,StrokeCap.Round)
+                    }
+                }
+                2 -> {
+                    rotate(360f*(1f-rewindEase.transform(ms/620f)),Offset(12f,12f)) {
+                        drawPath(path("M3 12a9 9 0 1 0 3-6L3 9m0-6v6h6"),tint,style=stroke)
+                    }
+                    drawPath(path("M12 8v5l3 2"),tint,style=stroke)
+                }
+                else -> {
+                    val t=ms/560f
+                    val angle=if(t<.68f) 22f-39f*shelveEase.transform(t/.68f)
+                        else -17f+17f*shelveEase.transform((t-.68f)/.32f)
+                    drawPath(path("M4 4v16M9 4v16"),tint,style=stroke)
+                    rotate(angle,Offset(20f,19f)) { drawPath(path("M14 5l6 14"),tint,style=stroke) }
+                }
+            }
+        }
+    }
+}
+

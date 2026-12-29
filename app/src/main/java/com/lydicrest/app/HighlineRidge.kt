@@ -42,8 +42,6 @@ private fun DrawScope.tree(x: Float,y: Float,k: Float) {
 }
 private val night = Brush.linearGradient(0f to Ground,.32f to Color(0xff2b3540),.62f to Color(0xff596d82),
     .79f to Color(0xff97b4c7),1f to Ground,end = Offset(18.224f,272.28f))
-private val curtain = Brush.verticalGradient(0f to Color(0x007c9ab1),.68f to Color(0x527c9ab1),
-    1f to Color(0xc9bfe0ec),startY = -70f,endY = 111f)
 private val stone = Brush.linearGradient(0f to Color(0xff596d82),.54f to Color(0xff2b3540),
     1f to Ground, start = Offset(-10f,79f), end = Offset(8.58f,282.38f))
 private val ink = Brush.horizontalGradient(0f to Ground,.2f to Ground.copy(alpha = .85f),
@@ -59,29 +57,6 @@ private val haze = Brush.radialGradient(listOf(Color(0x9497b4c7),Color(0x0097b4c
             0 -> {
             drawPath(path("M0 0H400V270H0Z"),night,alpha = 1f)
             scale(170f/96f,1f,Offset(303f,151f)) { drawCircle(haze,96f,Offset(303f,151f)) }
-            }
-            1 -> {
-            drawPath(path("M-45 -70H480V38C350 1 290 148 183 102S53 42 -45 99Z"),curtain,alpha = 0.75f)
-            drawPath(path("M-45 99 C53 42 76 56 183 102 S350 1 480 38"),Color(0xffbfe0ec),alpha = 0.26f,style = Stroke(0.8f))
-            drawPath(path("M-45 96 C53 39 76 52 183 99.6 S350 -1 480 37"),Color(0xffbfe0ec),alpha = 0.248f,style = Stroke(0.8f))
-            drawPath(path("M-45 93 C53 36 76 48 183 97.2 S350 -3 480 36"),Color(0xffbfe0ec),alpha = 0.23600000000000002f,style = Stroke(0.8f))
-            drawPath(path("M-45 90 C53 33 76 44 183 94.8 S350 -5 480 35"),Color(0xffbfe0ec),alpha = 0.224f,style = Stroke(0.8f))
-            drawPath(path("M-45 87 C53 30 76 40 183 92.4 S350 -7 480 34"),Color(0xffbfe0ec),alpha = 0.21200000000000002f,style = Stroke(0.8f))
-            drawPath(path("M-45 84 C53 27 76 36 183 90 S350 -9 480 33"),Color(0xffbfe0ec),alpha = 0.2f,style = Stroke(0.8f))
-            drawPath(path("M-45 81 C53 24 76 32 183 87.6 S350 -11 480 32"),Color(0xffbfe0ec),alpha = 0.188f,style = Stroke(0.8f))
-            drawPath(path("M-45 78 C53 21 76 28 183 85.2 S350 -13 480 31"),Color(0xffbfe0ec),alpha = 0.176f,style = Stroke(0.8f))
-            drawPath(path("M-45 75 C53 18 76 24 183 82.8 S350 -15 480 30"),Color(0xffbfe0ec),alpha = 0.164f,style = Stroke(0.8f))
-            drawPath(path("M-45 72 C53 15 76 20 183 80.4 S350 -17 480 29"),Color(0xffbfe0ec),alpha = 0.15200000000000002f,style = Stroke(0.8f))
-            drawPath(path("M-45 69 C53 12 76 16 183 78 S350 -19 480 28"),Color(0xffbfe0ec),alpha = 0.14f,style = Stroke(0.8f))
-            drawPath(path("M-45 66 C53 9 76 12 183 75.6 S350 -21 480 27"),Color(0xffbfe0ec),alpha = 0.128f,style = Stroke(0.8f))
-            drawPath(path("M-45 63 C53 6 76 8 183 73.2 S350 -23 480 26"),Color(0xffbfe0ec),alpha = 0.11599999999999999f,style = Stroke(0.8f))
-            drawPath(path("M-45 60 C53 3 76 4 183 70.8 S350 -25 480 25"),Color(0xffbfe0ec),alpha = 0.10400000000000001f,style = Stroke(0.8f))
-            drawPath(path("M-45 57 C53 0 76 0 183 68.4 S350 -27 480 24"),Color(0xffbfe0ec),alpha = 0.092f,style = Stroke(0.8f))
-            drawPath(path("M-45 54 C53 -3 76 -4 183 66 S350 -29 480 23"),Color(0xffbfe0ec),alpha = 0.08000000000000002f,style = Stroke(0.8f))
-            drawPath(path("M-45 51 C53 -6 76 -8 183 63.6 S350 -31 480 22"),Color(0xffbfe0ec),alpha = 0.068f,style = Stroke(0.8f))
-            drawPath(path("M-45 48 C53 -9 76 -12 183 61.2 S350 -33 480 21"),Color(0xffbfe0ec),alpha = 0.055999999999999994f,style = Stroke(0.8f))
-            drawPath(path("M-45 45 C53 -12 76 -16 183 58.800000000000004 S350 -35 480 20"),Color(0xffbfe0ec),alpha = 0.04400000000000001f,style = Stroke(0.8f))
-            drawPath(path("M-45 42 C53 -15 76 -20 183 56.4 S350 -37 480 19"),Color(0xffbfe0ec),alpha = 0.032f,style = Stroke(0.8f))
             }
             2 -> {
             drawPath(path("M70 205 Q195 142 270 62 T485 48"),Color(0xff9dbed1),alpha = 0.18f,style = Stroke(1.6f))

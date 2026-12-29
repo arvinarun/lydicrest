@@ -31,6 +31,8 @@ import androidx.activity.compose.BackHandler
 import com.lydicrest.app.data.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.sin
+import kotlin.math.cos
 import java.time.*
 import java.time.format.DateTimeFormatter
 
@@ -67,18 +69,23 @@ internal fun motionEnabled(): Boolean {
     val owner = LocalView.current.findViewTreeLifecycleOwner()
     val moving = MotionOn.current
     val inView by remember(list) { derivedStateOf { list.firstVisibleItemIndex == 0 } }
-    val phases = remember { List(3) { Animatable(0f) } }
+    // Observe time only from draw/layer blocks. The list and text never recompose per frame.
+    val time = remember { mutableLongStateOf(0L) }
+    val wave = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(inView,moving,owner) {
-        if (moving && inView && owner != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            phases.forEachIndexed { index, phase ->
-                launch {
-                    val duration = 6000 - 1000 * index
-                    var target = if (phase.targetValue == 0f && phase.value > 0f) 0f else 1f
-                    while (true) {
-                        withInfiniteAnimationFrameMillis { }
-                        phase.animateTo(target,tween((kotlin.math.abs(target-phase.value)*duration).toInt().coerceAtLeast(1), easing = LinearEasing))
-                        target = 1f-target
-                    }
+        if (!moving) {
+            time.longValue = 0
+            wave.floatValue = 0f
+        } else if (inView && owner != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var last = withInfiniteAnimationFrameMillis { it }
+            var drawn = last
+            while (true) {
+                val now = withInfiniteAnimationFrameMillis { it }
+                time.longValue += now - last
+                last = now
+                if (now - drawn > 30) {
+                    wave.floatValue += minOf(now - drawn,50L) / 1000f
+                    drawn = now
                 }
             }
         }
@@ -86,104 +93,193 @@ internal fun motionEnabled(): Boolean {
     val zoom = LocalDensity.current.fontScale.coerceAtLeast(1f)
     Box(Modifier.fillMaxWidth().height((270*zoom).dp).clipToBounds().background(Ground)) {
         Ridge(Modifier.matchParentSize(),0)
-        phases.forEachIndexed { i, phase ->
-            // Alpha compositing clips to the layer's own bounds. Retain the SVG
-            // overhang during translation and rotation, then crop at the sky.
-            val side = when (i) {
-                0 -> (36 + 12 * zoom).dp
-                1 -> 40.dp
-                else -> 0.dp
-            }
-            val vertical = when (i) {
-                0 -> 44.dp
-                1 -> 14.dp
-                else -> 0.dp
-            }
+        Aurora(Modifier.matchParentSize(),wave)
+        for (i in 2..3) {
+            val silk = i == 2
+            val side = if (silk) (42+24*zoom).dp else 8.dp
+            val vertical = if (silk) 56.dp else 8.dp
             Ridge(Modifier.matchParentSize().layout { measurable, constraints ->
                 val dx = side.roundToPx()
                 val dy = vertical.roundToPx()
                 val width = constraints.maxWidth
                 val height = constraints.maxHeight
                 val layer = measurable.measure(Constraints.fixed(width + 2 * dx, height + 2 * dy))
-                layout(width, height) { layer.place(-dx, -dy) }
+                layout(width,height) { layer.place(-dx,-dy) }
             }.graphicsLayer {
-                val f = if (moving) easeInOut.transform(phase.value) else .5f
-                when (i) {
-                    0 -> {
-                        translationX = (-27f+61*f)*density
-                        translationY = (-10f+25*f)*density
-                        rotationZ = -3f+8*f
-                        alpha = .68f+.32f*f
+                if (moving) {
+                    val cycle = if (silk) 13000L else 17000L
+                    val p = (time.longValue % cycle).toFloat()/cycle
+                    val first = if (silk) .32f else .4f
+                    val second = if (silk) .68f else .7f
+                    val f = easeInOut.transform(when {
+                        p < first -> p/first
+                        p < second -> (p-first)/(second-first)
+                        else -> (p-second)/(1f-second)
+                    })
+                    fun step(a:Float,b:Float,c:Float) = when {
+                        p < first -> a+(b-a)*f
+                        p < second -> b+(c-b)*f
+                        else -> c+(a-c)*f
                     }
-                    1 -> {
-                        translationX = (38f-73*f)*density
-                        translationY = (7f-19*f)*density
-                        alpha = .52f+.48f*f
+                    val sx=(size.width-2*side.toPx())/400
+                    val sy=(size.height-2*vertical.toPx())/270
+                    if (silk) {
+                        transformOrigin=TransformOrigin((side.toPx()+260*sx)/size.width,(vertical.toPx()+94.5f*sy)/size.height)
+                        translationX=step(-22f,20f,34f)*sx
+                        translationY=step(5f,-12f,7f)*sy
+                        rotationZ=step(-3f,5f,-4f)
+                        alpha=step(.5f,.95f,.65f)
+                    } else {
+                        translationX=step(-4f,6f,2f)*sx
+                        translationY=step(1f,-5f,3f)*sy
+                        alpha=step(.48f,1f,.75f)
                     }
-                    else -> { translationY = (3f-7*f)*size.height/270; alpha = .45f+.55f*f }
                 }
-            }.padding(horizontal = side, vertical = vertical),i+1)
+            }.padding(horizontal=side,vertical=vertical),i)
         }
         Ridge(Modifier.matchParentSize(),4)
         Column(Modifier.padding(horizontal = gutter, vertical = 4.dp)) {
             Text("Lydicrest",style = type(32,36,FontWeight.Bold,-1.7f), color = Action)
-            Spacer(Modifier.height(if (compact) 18.dp else 23.dp))
-            val z = if (total > 999) 34 else 55
-            Row {
-                Text(total.toString(),Modifier.alignByBaseline(), style = type(z,z,FontWeight.Bold,-z*.055f))
-                Text(if (total == 1) "set" else "sets",Modifier.padding(start = 6.dp).alignByBaseline(),style = type(17,24,FontWeight.Medium))
+            Spacer(Modifier.height(25.dp))
+            val shade=with(LocalDensity.current) { Shadow(Color(0x800d141d),Offset(0f,1.dp.toPx()),6.dp.toPx()) }
+            Text("THIS WEEK",color=Color(0xffafc9dc),style=type(11,16,FontWeight.SemiBold,1.85f,true).copy(shadow=shade))
+            val z=when { total>999 -> 34; total>99 -> 46; else -> 58 }
+            Row(Modifier.padding(top=3.dp),horizontalArrangement=Arrangement.spacedBy(if(compact) 6.dp else 10.dp)) {
+                Text(total.toString(),Modifier.alignByBaseline(),color=Color(0xfff6fbff),
+                    style=type(z,z,FontWeight.Bold,-z*.055f).copy(shadow=shade))
+                Text(if(goal>0) "of $goal sets" else if(total==1) "set" else "sets",
+                    Modifier.alignByBaseline(),color=Color(0xffd5e0ec),
+                    style=type(if(compact) 14 else 16,21,FontWeight.Medium).copy(shadow=shade))
             }
-            Text(if (goal>0) "Weekly goal · $goal sets" else "This week",Modifier.padding(top = 4.dp),
-                style = type(if (compact) 13 else 14,20,FontWeight.Medium), color = Muted)
         }
         Ascent(total,goal)
     }
 }
 
-private val stops = listOf(Offset(33f,196f),Offset(99f,185f),Offset(163f,170f),
-    Offset(212f,153f),Offset(256f,142f),Offset(322f,79f))
+// The twenty contours share the curtain's first curve. Reuse paths across frames.
+@Composable private fun Aurora(modifier: Modifier, wave: FloatState) {
+    val curve = remember { Path() }
+    val stroke = remember { Stroke(.8f) }
+    Canvas(modifier.graphicsLayer()) {
+        val t=wave.floatValue
+        val a=sin(t*.68f)
+        val b=sin(t*.47f+1)
+        val c=sin(t*.84f+2)
+        val d=sin(t*.36f)
+        scale(size.width/400,size.height/270,Offset.Zero) {
+            for (j in 0..20) {
+                val i=maxOf(0,j-1)
+                val q=i/20f
+                val x=213+45*a+14*cos(t*.96f+q)
+                val y=100+15*b-48*q+7*sin(t*.92f+q*2)
+                curve.reset()
+                curve.moveTo(-100f,75+32*c-i*3)
+                curve.cubicTo(50f,19+30*d-i*2,x-94,y-13+37*c,x,y)
+                curve.cubicTo(x+94,y+13-37*c,324+32*b,8+24*a-i*.9f,520f,48+26*d-i)
+                if(j==0) {
+                    curve.lineTo(520f,-90f)
+                    curve.lineTo(-100f,-90f)
+                    curve.close()
+                    val curtain=Brush.verticalGradient(0f to Color(0x007c9ab1),.68f to Color(0x527c9ab1),
+                        1f to Color(0xc9bfe0ec),startY=-90f,endY=curve.getBounds().bottom)
+                    drawPath(curve,curtain,alpha=.78f)
+                } else drawPath(curve,Color(0xffbfe0ec),alpha=.26f-i*.012f,style=stroke)
+            }
+        }
+    }
+}
+
+private val stops = listOf(Offset(33f,200f),Offset(103f,193f),Offset(167f,171f),
+    Offset(231f,158f),Offset(283f,134f),Offset(322f,79f))
+
+// Each leg owns exactly 20% of the goal, irrespective of its physical length.
+internal val switchbackRoute = buildList<Offset> {
+    val bends=listOf(
+        listOf(55 to 200,68 to 190,85 to 193),
+        listOf(128 to 194,145 to 176,155 to 177),
+        listOf(191 to 173,205 to 166,222 to 155),
+        listOf(246 to 155,238 to 149,263 to 145,275 to 139),
+        listOf(300 to 120,295 to 119,308 to 114,315 to 99))
+    add(stops.first())
+    bends.forEachIndexed { i,via ->
+        val leg=listOf(stops[i])+via.map { Offset(it.first.toFloat(),it.second.toFloat()) }+stops[i+1]
+        val lengths=leg.zipWithNext { a,b -> (b-a).getDistance() }
+        val length=lengths.sum()
+        for(j in 1 until 60) {
+            var distance=length*j/60
+            var h=0
+            while(h<lengths.lastIndex && distance>lengths[h]) distance-=lengths[h++]
+            add(leg[h]+(leg[h+1]-leg[h])*(distance/lengths[h]))
+        }
+        add(stops[i+1])
+    }
+}
+
+internal fun waypoint(fraction:Float): Offset {
+    val u=300*fraction.coerceIn(0f,1f)
+    val k=u.toInt()
+    val p=switchbackRoute[k]
+    return p+(switchbackRoute[minOf(k+1,300)]-p)*(u-k)
+}
+
+private fun routePath(v:Float)=Path().apply {
+    moveTo(33f,200f)
+    for(i in 1..(300*v).toInt()) {
+        val p=switchbackRoute[i]
+        lineTo(p.x,p.y)
+    }
+    val p=waypoint(v)
+    lineTo(p.x,p.y)
+}
 
 @Composable private fun BoxScope.Ascent(total: Int,goal: Int) {
-    val v = if (goal > 0) (total.toFloat()/goal).coerceIn(0f,1f) else 0f
-    val k = (5*v).toInt().coerceAtMost(4)
-    val pin = stops[k]+(stops[k+1]-stops[k])*(5*v-k)
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(v) { progress.snapTo(0f); progress.animateTo(1f,tween(800,easing = glide)) }
-    Canvas(Modifier.matchParentSize().semantics { contentDescription = qty(total,goal) }) {
+    val v=if(goal>0) (total.toFloat()/goal).coerceIn(0f,1f) else 0f
+    val pin=waypoint(v)
+    val motion=MotionOn.current
+    val progress=remember(v,motion) { Animatable(if(motion) 0f else 1f) }
+    LaunchedEffect(progress) { if(motion) progress.animateTo(1f,tween(800,easing=glide)) }
+    val line=remember { routePath(1f) }
+    val dots=remember { Stroke(1.65f,cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(1.4f,4.6f))) }
+    val measure=remember(v) { PathMeasure().apply { setPath(routePath(v),false) } }
+    val segment=remember { Path() }
+    Canvas(Modifier.matchParentSize().semantics { contentDescription=qty(total,goal) }) {
         scale(size.width/400,size.height/270,Offset.Zero) {
-            val line = path("M33 196L99 185L163 170L212 153L256 142L322 79")
-            drawPath(line,Trail,alpha=.85f,style = Stroke(1.4f,pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f,5f))))
-            stops.forEachIndexed { i, p ->
-                drawCircle(if (i<=5*v) Trail else Wash,2.7f,p)
-                drawCircle(Trail,2.7f,p,style=Stroke(1f))
+            drawPath(line,Color(0xff121f2b),alpha=.32f,style=Stroke(2.5f,join=StrokeJoin.Round))
+            drawPath(line,Color(0xffd4e8f6),alpha=.85f,style=dots)
+            stops.forEachIndexed { i,p ->
+                drawCircle(if(i<=5*v) Trail else Wash,2.65f,p)
+                drawCircle(Trail,2.65f,p,style=Stroke(1.15f))
             }
-            val flag = path("M322 78V58l15 4-15 5")
-            drawPath(flag,Color(0xff9dbed1))
-            drawPath(flag,Trail,style=Stroke(1.3f))
-            val completed = Path().apply {
-                moveTo(33f,196f)
-                for (i in 1..k) lineTo(stops[i].x,stops[i].y)
-                lineTo(pin.x,pin.y)
-            }
-            val measure = PathMeasure().apply { setPath(completed,false) }
-            val segment = Path()
+            val flag=path("M322 78V58l15 4-15 5")
+            drawPath(flag,Color(0xffbde3fa))
+            drawPath(flag,Color.White,style=Stroke(1.3f))
+            segment.reset()
             measure.getSegment(0f,measure.length*progress.value,segment,true)
-            drawPath(segment,Trail,style=Stroke(3.2f,cap=StrokeCap.Round))
+            drawPath(segment,Trail,style=Stroke(2.8f,cap=StrokeCap.Round))
         }
     }
     BoxWithConstraints(Modifier.matchParentSize()) {
-        val x = maxWidth*(pin.x/400)
-        val y = maxHeight*(pin.y/270)
-        Box(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).absoluteOffset(x-19.dp,y-19.dp)
-            .size(38.dp).background(Brush.radialGradient(listOf(Color(0xccbfe0ec),Color.Transparent)))) {
-            Spacer(Modifier.align(Alignment.Center).size(21.dp).background(Color(0x38bfe0ec),CircleShape)
-                .padding(4.dp).background(Trail,CircleShape).border(2.dp,Wash,CircleShape))
+        val x=maxWidth*(pin.x/400)
+        val y=maxHeight*(pin.y/270)
+        Canvas(Modifier.absoluteOffset(x-25.dp,y-25.dp).size(50.dp)) {
+            drawCircle(Brush.radialGradient(listOf(Color(0xaaa1cfff),Color.Transparent)))
+            drawCircle(Color(0x24bfe4ff),13.5.dp.toPx())
+            drawCircle(Color(0xffbadff1),9.5.dp.toPx())
+            drawCircle(Color(0xff172933),7.5.dp.toPx())
+            drawCircle(Color(0xfff5fcff),4.5.dp.toPx())
         }
-        Text(if (goal>0) "${100L*total/goal}%" else "—",Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
-            .absoluteOffset(x,y+10.dp).graphicsLayer { translationX = (-size.width/2).coerceAtLeast(-x.toPx()+2.dp.toPx()) }
-            .background(Color(0xec141618),RoundedCornerShape(8.dp))
-            .border(1.dp,Color(0x779dbed1),RoundedCornerShape(8.dp)).padding(8.dp,5.dp),
-            style = type(15,17,FontWeight.SemiBold))
+        Spacer(Modifier.absoluteOffset(x-.75.dp,y+9.dp).size(1.5.dp,9.dp)
+            .background(Brush.verticalGradient(listOf(Color(0xffc3e8ff),Color(0x77b7dbed)))))
+        Row(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
+            .absoluteOffset(x,y+19.dp).graphicsLayer {
+                translationX=(-size.width/2).coerceAtLeast(-x.toPx()+2.dp.toPx())
+            }, horizontalArrangement=Arrangement.spacedBy(1.dp)) {
+            val shade=with(LocalDensity.current) { Shadow(Color(0xff0b1118),Offset(0f,1.dp.toPx()),5.dp.toPx()) }
+            Text(if(goal>0) "${100L*total/goal}" else "—",Modifier.alignByBaseline(),
+                color=Color(0xfff1faff), style=type(18,20,FontWeight.Bold,-.6f).copy(shadow=shade))
+            if(goal>0) Text("%",Modifier.alignByBaseline(),color=Color(0xffcce0f1),
+                style=type(12,12,FontWeight.SemiBold).copy(shadow=shade))
+        }
     }
 }
 

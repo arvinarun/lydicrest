@@ -47,8 +47,9 @@ private val highlights = mapOf(
 )
 
 @Composable
-internal fun MuscleFigure(id: String, small: Boolean = false) {
-    Spacer(Modifier.size(if (small) 34.dp else if (compact) 34.dp else 44.dp, if (small) 54.dp else 66.dp).drawWithCache {
+internal fun MuscleFigure(id: String, small: Boolean = false, active:Boolean=false) {
+    val light=animateFloatAsState(if(active) 1.2f else 1f,tween(if(MotionOn.current) 420 else 0,easing=CubicBezierEasing(.42f,0f,.58f,1f)),label="Anatomy")
+    Spacer(Modifier.size(if (small) 34.dp else if (compact) 34.dp else 44.dp, if (small) 54.dp else 66.dp).graphicsLayer { colorFilter=if(light.value>1f) brightness(light.value) else null }.drawWithCache {
         fun path(data: String) = PathParser().parsePathString(data).toPath()
         val outline = path("M32 3 Q39 3 37 11 L36 14 L37 17 L47 20 Q53 21 53 31 L55 38 Q58 41 59 50 L61 55 L59 58 L55 54 L53 49 L47 40 L44 32 L41 43 Q47 56 44 65 L43 71 Q46 78 42 90 L44 96 L37 96 L36 90 L35 73 L32 57")
         val rear = id == "back" || id == "triceps"
@@ -79,38 +80,57 @@ internal fun MuscleFigure(id: String, small: Boolean = false) {
 @Composable internal fun GroupHeader(group: MuscleGroup, count: Int, goal: Int, expanded: Boolean = false,
     order: Int? = null, library: String? = null, toggle: () -> Unit) {
     val chosen = order != null && order > 0
+    val source=remember { MutableInteractionSource() }
+    val hover by source.collectIsHoveredAsState()
+    val active=chosen || expanded
+    val motion=MotionOn.current
+    val offset=animateFloatAsState(if(active || hover) 3f else 0f,tween(if(motion) 320 else 0,easing=glide),label="Group")
+    val title by animateColorAsState(if(active) Color(0xffd6edff) else Ink,
+        tween(if(motion) 240 else 0,easing=CubicBezierEasing(.25f,.1f,.25f,1f)),label="Group title")
+    val settle=remember(chosen,motion) { Animatable(if(chosen && motion) .84f else 1f) }
+    LaunchedEffect(settle) {
+        if(chosen && motion) settle.animateTo(1f,keyframes {
+            durationMillis=320
+            0.84f at 0 using glide
+            1.06f at 208 using glide
+        })
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = 91.dp).semantics {
         if (order == null) stateDescription = if (expanded) "Expanded" else "Collapsed"
-    }.tap(toggle, fill = if (chosen) Wash else Color.Transparent, checked = order?.let { chosen })
+    }.tap(toggle, groupHead=true, source=source, checked = order?.let { chosen })
         .padding(vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        MuscleFigure(group.id)
-        Column(Modifier.weight(1f)) {
+        MuscleFigure(group.id,active=active)
+        Column(Modifier.weight(1f).graphicsLayer { translationX=offset.value*density }) {
             if (library != null) {
-                Text(group.name, style = typeScale.titleLarge)
+                Text(group.name, style = typeScale.titleLarge,color=title)
                 Small(library)
-            } else TargetReadout(group.name,count,goal)
+            } else TargetReadout(group.name,count,goal,titleColor=title)
         }
         if (order == null) Chevron(expanded)
-        else Box(Modifier.size(31.dp).background(if (chosen) Slate else Color.Transparent,CircleShape)
+        else Box(Modifier.size(31.dp).graphicsLayer { scaleX=settle.value; scaleY=settle.value }.background(if (chosen) Slate else Color.Transparent,CircleShape)
             .border(1.dp,Color(0xff858382),CircleShape), contentAlignment = Alignment.Center) {
             if (chosen) Text(order.toString(), fontWeight = FontWeight.Bold)
         }
     }
 }
-@Composable internal fun TargetReadout(title: String, count: Int, goal: Int, group: Boolean = true) {
+@Composable internal fun TargetReadout(title: String, count: Int, goal: Int, group: Boolean = true, titleColor:Color=Ink) {
     val style = if (group) typeScale.titleLarge else type(16,23,FontWeight.Bold)
     if (largeType) {
-        Text(title,style = style)
+        Text(title,style = style,color=titleColor)
         Small(qty(count,goal))
     } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(title, Modifier.weight(1f), style = style)
+        Text(title, Modifier.weight(1f), style = style,color=titleColor)
         Small(qty(count,goal))
     }
     ProgressIndicator(count,goal)
 }
-internal fun TargetCategory.displayLabel() = name + when {
-    isSkill -> " · Skill"
-    isAnchor -> " · Anchor"
-    else -> ""
+internal fun TargetCategory.displayLabel(peers: List<TargetCategory>): String {
+    val number = peers.filter { it.muscleGroupId == muscleGroupId }.indexOfFirst { it.id == id } + 1
+    val title = if (number > 0) "Target $number" else name
+    return title + when {
+        isSkill -> " · Skill"
+        isAnchor -> " · Anchor"
+        else -> ""
+    }
 }

@@ -229,7 +229,7 @@ private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exer
         Panel {
             categories.forEach { target ->
                 Column(Modifier.padding(vertical=10.dp)) {
-                    TargetReadout(target.displayLabel(),weeklyCounts[target.id] ?: 0,target.weeklyMinimum,false)
+                    TargetReadout(target.displayLabel(categories),weeklyCounts[target.id] ?: 0,target.weeklyMinimum,false)
                     exerciseNames[target.id].orEmpty().forEach { Copy(it) }
                 }
             }

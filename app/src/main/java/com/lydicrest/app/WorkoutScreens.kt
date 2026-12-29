@@ -126,6 +126,7 @@ fun ActiveWorkoutScreen(
     } else if (focusedExercise != null) {
         ExerciseEntryScreen(
             item = focusedExercise,
+            categories = categories,
             sets = setsByExercise[focusedExercise.id].orEmpty(),
             defaultMeasurement = exercises.firstOrNull { it.id == focusedExercise.exerciseIdSnapshot }?.defaultMeasurement
                 ?: "WEIGHT_REPS",
@@ -188,7 +189,8 @@ fun ActiveWorkoutScreen(
                             verticalAlignment=Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(entry.exerciseNameSnapshot,style=typeScale.labelLarge,color=Action)
-                                Small("${entry.categoryNameSnapshot} · $saved sets")
+                                val label = categories.find { it.id == entry.categoryIdSnapshot }?.displayLabel(categories) ?: entry.categoryNameSnapshot
+                                Small("$label · $saved sets")
                             }
                             if(entry.completedAtEpochMs>0) Text("✓ Done",style=typeScale.labelLarge,color=Action)
                             else Glyph(5)
@@ -214,7 +216,7 @@ fun ActiveWorkoutScreen(
             val term = query.trim()
             exercises.filter { exercise ->
                 val target = targets[exercise.categoryId]
-                target != null && (exercise.name.contains(term, true) || target.name.contains(term, true))
+                target != null && (exercise.name.contains(term, true) || target.displayLabel(categories).contains(term, true) || target.name.contains(term, true))
             }.groupBy { it.categoryId }
         }
         Overlay({ addForGroup=null }) { close ->
@@ -228,14 +230,20 @@ fun ActiveWorkoutScreen(
             else Panel {
                 categories.filter { it.id in options }.forEach { target ->
                     Column(Modifier.padding(vertical=10.dp)) {
-                        TargetReadout(target.displayLabel(),weeklyCounts[target.id] ?: 0,target.weeklyMinimum,false)
+                        val choices = exercises.filter { it.categoryId == target.id }
+                        TargetReadout(target.displayLabel(categories),weeklyCounts[target.id] ?: 0,target.weeklyMinimum,false)
+                        val previous = choices.find { it.id == lastPickedByCategory[target.id] }
+                        if (previous != null) Small(
+                            if (choices.size == 1) "Picked last time" else "Picked last time · ${previous.name}",
+                            Modifier.padding(top=5.dp), Action)
                         options[target.id].orEmpty().forEach { exercise ->
+                            val interaction=remember { MutableInteractionSource() }
                             Row(Modifier.fillMaxWidth().heightIn(min=55.dp).tap({
                                 addForGroup=null
                                 scope.launch { selectedExerciseId=repository.addExercise(workout.id,exercise.id) }
-                            }).padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                            },source=interaction).padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Text(exercise.name,Modifier.weight(1f),color=Action,style=typeScale.labelLarge)
-                                if(lastPickedByCategory[target.id]==exercise.id) Small("Picked last time") else Glyph(13)
+                                Glyph(13,modifier=rowShift(interaction))
                             }
                             Line()
                         }
@@ -260,6 +268,7 @@ fun ActiveWorkoutScreen(
 @Composable
 private fun ExerciseEntryScreen(
     item: WorkoutExercise,
+    categories: List<TargetCategory>,
     sets: List<LoggedSet>,
     defaultMeasurement: String,
     workout: Workout,
@@ -282,13 +291,14 @@ private fun ExerciseEntryScreen(
         Top(onBack,"Exercises") { SessionClock(workout,true) }
         LazyColumn(Modifier.weight(1f).arrival(340,1),contentPadding=pagePadding) {
             item {
-                Heading(item.exerciseNameSnapshot,"${item.muscleGroupNameSnapshot} / ${item.categoryNameSnapshot}")
+                val label = categories.find { it.id == item.categoryIdSnapshot }?.displayLabel(categories) ?: item.categoryNameSnapshot
+                Heading(item.exerciseNameSnapshot, "${item.muscleGroupNameSnapshot} / $label")
                 Panel {
-                    Text("Last session",fontWeight=FontWeight.Bold)
-                    if(priorPerformance.isEmpty()) Copy("No previous sets")
-                    else {
-                        val last=priorPerformance.first().workoutId
-                        Copy(priorPerformance.takeWhile { it.workoutId==last }.joinToString(" · ") { it.set.description() })
+                    val recent = remember(priorPerformance) {
+                        priorPerformance.takeWhile { it.workoutId == priorPerformance.first().workoutId }
+                    }
+                    SessionStrip(recent)
+                    if(recent.isNotEmpty()) {
                         Row(Modifier.heightIn(min=48.dp).tap({showStats=!showStats}),verticalAlignment=Alignment.CenterVertically) {
                             Text(if(showStats) "Hide comparison" else "Compare sessions",style=typeScale.labelLarge,color=Action)
                             Chevron(showStats)
@@ -379,3 +389,55 @@ fun formatDuration(elapsedMs: Long): String {
     return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, remainingSeconds)
     else "%02d:%02d".format(minutes, remainingSeconds)
 }
+
+@Composable
+private fun SessionStrip(recent: List<PerformanceEntry>) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Last session", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+        recent.firstOrNull()?.let { Small(dateLabel(it.workoutStartedAtEpochMs).substringBefore(" ·")) }
+    }
+    if (recent.isEmpty()) {
+        Copy("No previous sets")
+        return
+    }
+    SetTiles(recent, remember(recent) { setPeaks(recent) })
+}
+
+private fun LoggedSet.isTimed() = measurementType.endsWith("_TIME") || measurementType == "TIME_ONLY"
+private fun LoggedSet.outputValue() = ((if (isTimed()) durationSeconds else reps) ?: 0).coerceAtLeast(0)
+
+internal fun setPeaks(rows:List<PerformanceEntry>): Map<Boolean,Int> =
+    rows.groupingBy { it.set.isTimed() }.fold(1) { peak, entry -> maxOf(peak, entry.set.outputValue()) }
+
+@Composable internal fun SetTiles(rows:List<PerformanceEntry>, peaks:Map<Boolean,Int>, timeline:Boolean=false) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top=10.dp,bottom=4.dp)) {
+        val minWidth = (if(timeline) 98 else 90) * LocalDensity.current.fontScale
+        val columns = ((maxWidth.value+6)/(minWidth+6)).toInt()
+            .coerceIn(1, if(timeline) rows.size.coerceAtLeast(1) else rows.size.coerceIn(1,3))
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            for(start in rows.indices step columns) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    repeat(columns) { index ->
+                        val row=rows.getOrNull(start+index)
+                        if(row==null) Spacer(Modifier.weight(1f))
+                        else {
+                            val set=row.set
+                            val level=set.outputValue().toFloat()/peaks.getValue(set.isTimed())
+                            Column(Modifier.weight(1f).background(if(timeline) Color(0xff22272b) else SurfaceTone,
+                                RoundedCornerShape(12.dp)).padding(horizontal=8.dp,vertical=10.dp),
+                                verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                Text("SET "+(start+index+1).toString().padStart(2,'0'),color=Color(0xffa6bfd3),
+                                    style=type(11,14,FontWeight.SemiBold,0f,true))
+                                Text(set.description(), style=type(13,18,FontWeight.SemiBold))
+                                Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0xff393f44),CircleShape)) {
+                                    Spacer(Modifier.fillMaxWidth(level).fillMaxHeight().background(Blue,CircleShape))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

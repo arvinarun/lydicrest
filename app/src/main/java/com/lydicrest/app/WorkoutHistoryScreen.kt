@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 import java.time.*
 import java.time.format.DateTimeFormatter
 
-import android.content.pm.ApplicationInfo
+
 
 @Composable
 fun WorkoutHistoryScreen(
@@ -43,65 +43,50 @@ fun WorkoutHistoryScreen(
     embeddedInWorkout: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val isDebugBuild = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     val workouts by LocalTabData.current.history.collectAsState()
     val repository = remember(database) { WorkoutRepository(database) }
-    val demoRepository = remember(database) { DemoHistoryRepository(database) }
     val scope = rememberCoroutineScope()
     var deleteId by remember { mutableStateOf<String?>(null) }
-    var confirmRemoveSamples by remember { mutableStateOf(false) }
-    var samplesOpen by rememberSaveable { mutableStateOf(false) }
-    var sampleMessage by remember { mutableStateOf("") }
     val totals by LocalTabData.current.totals.collectAsState()
     val summary=remember(totals) { totals.groupBy { it.workoutId } }
     LazyColumn(modifier.fillMaxSize(),contentPadding=pagePadding) {
         item {
             Heading(if(embeddedInWorkout) "Previous workouts" else "History","${workouts.size} sessions")
-            if (isDebugBuild && !embeddedInWorkout) {
-                Row(Modifier.heightIn(min=48.dp).tap({samplesOpen=!samplesOpen}),
-                    verticalAlignment=Alignment.CenterVertically) {
-                    Text("Sample tools · Debug",style=typeScale.labelLarge,color=Action)
-                    Chevron(samplesOpen)
-                }
-                Reveal(samplesOpen) {
-                    Column {
-                        Copy("Samples affect all training reports.")
-                        Link("Add sample workouts") {
-                    scope.launch {
-                        sampleMessage = try {
-                            val added = demoRepository.addSamples()
-                            if (added > 0) "Added $added sample workouts" else "Sample workouts are already present"
-                        } catch (error: Exception) {
-                            "Could not add samples: ${error.localizedMessage ?: "Unknown error"}"
-                        }
-                    }
-                        }
-                        if(workouts.any { DemoHistoryRepository.isSample(it.id) })
-                            Link("Remove samples",color=Danger) { confirmRemoveSamples=true }
-                        if(sampleMessage.isNotEmpty()) Small(sampleMessage)
-                    }
-                }
-            }
             if(workouts.isEmpty()) EmptyNote("Your training log is empty","Finish a workout to see its sets, duration and records.")
         }
         itemsIndexed(workouts,key={ _,w -> w.id }) { i,workout ->
             val rows=summary[workout.id].orEmpty()
-            Column(Modifier.arrival(wait=if(i==1)40 else 0)) {
+            val source=remember { MutableInteractionSource() }
+            val pressed by source.collectIsPressedAsState()
+            val hovered by source.collectIsHoveredAsState()
+            val spec=tween<Float>(if(MotionOn.current) 320 else 0,easing=glide)
+            val tileScale=animateFloatAsState(if(pressed) .94f else 1f,spec,label="Date scale")
+            val tileShift=animateFloatAsState(if(pressed) 1f else if(hovered) -2f else 0f,spec,label="Date shift")
+            val detailShift=animateFloatAsState(if(pressed) 4f else if(hovered) 3f else 0f,spec,label="Session shift")
+            Column(Modifier.arrival(wait=if(i==1)40 else 0).padding(vertical=6.dp)
+                .background(SurfaceTone, RoundedCornerShape(17.dp)).padding(start=14.dp,end=4.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f).tap({ onOpen(workout.id) }).padding(vertical=18.dp),
-                        verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Small(dateLabel(workout.startedAtEpochMs)+if(DemoHistoryRepository.isSample(workout.id)) " · Sample" else "")
-                        Text(rows.joinToString(" / ") { it.groupName },style=type(21,26,FontWeight.Bold,-.63f))
-                        Small("${formatDuration(workout.elapsedBeforeRunMs)} · ${rows.sumOf { it.saved }} sets")
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Text("View summary",style=typeScale.labelLarge,color=Action)
-                            Glyph(5)
+                    Row(Modifier.weight(1f).tap({ onOpen(workout.id) },source=source).padding(vertical=13.dp),
+                        horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                        val start=Instant.ofEpochMilli(workout.startedAtEpochMs).atZone(ZoneId.systemDefault())
+                        Column(Modifier.graphicsLayer { scaleX=tileScale.value; scaleY=tileScale.value; translationY=tileShift.value*density }.widthIn(min=43.dp).background(Wash,RoundedCornerShape(13.dp)).padding(6.dp,9.dp),
+                            horizontalAlignment=Alignment.CenterHorizontally) {
+                            Text(start.format(DateTimeFormatter.ofPattern("MMM")).uppercase(),style=typeScale.labelSmall,color=Blue)
+                            Text(start.dayOfMonth.toString(),style=typeScale.headlineMedium)
+                        }
+                        Column(Modifier.weight(1f).graphicsLayer { translationX=detailShift.value*density },verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Small(start.format(DateTimeFormatter.ofPattern("yyyy · HH:mm"))+
+                                if(DemoHistoryRepository.isSample(workout.id)) " · Sample" else "")
+                            Text(rows.joinToString(" / ") { it.groupName },style=typeScale.titleLarge)
+                            Small("${rows.sumOf { it.saved }} sets  ·  ${formatDuration(workout.elapsedBeforeRunMs)}")
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                Text("View summary",style=typeScale.labelLarge,color=Action)
+                                Glyph(5)
+                            }
                         }
                     }
                     GlyphButton(8,"Delete workout") { deleteId=workout.id }
                 }
-                Line()
             }
         }
     }
@@ -110,12 +95,6 @@ fun WorkoutHistoryScreen(
             deleteId=null
             scope.launch { repository.deleteFinishedWorkout(id) }
         }
-    }
-    if (confirmRemoveSamples) Confirm("Remove sample workouts?",
-        "This removes all labeled sample workouts and their sets. Your other workouts stay in history.",
-        "Remove samples","Keep samples",{confirmRemoveSamples=false}) {
-            confirmRemoveSamples = false
-            scope.launch { sampleMessage = "Removed ${demoRepository.removeSamples()} sample workouts" }
     }
 }
 
@@ -181,7 +160,7 @@ fun WorkoutDetailScreen(
         Top(onBack,if(live!=null) "Previous" else "Back") { if (live!=null) SessionClock(live,true) }
         LazyColumn(Modifier.fillMaxSize().arrival(340,1),contentPadding=pagePadding) {
             item {
-                Heading("Workout summary",dateLabel(current.startedAtEpochMs)+if (DemoHistoryRepository.isSample(current.id)) " · Sample" else "")
+                Heading("Workout summary",sessionRange(current)+if (DemoHistoryRepository.isSample(current.id)) " · Sample" else "")
                 Panel(banner=true) {
                     Text("${sets.count { it.hasRequiredValues() }} sets　/　${formatDuration(current.elapsedBeforeRunMs)}",
                         Modifier.padding(vertical=6.dp),style=typeScale.headlineMedium)
@@ -208,21 +187,33 @@ fun WorkoutDetailScreen(
                 val before=targets.sumOf { beforeByCategory[it.id] ?: 0 }
                 val after=targets.sumOf { afterByCategory[it.id] ?: 0 }
                 val entries=exercises.filter { it.muscleGroupIdSnapshot==group.id }
-                Column(Modifier.arrival(wait=if(i==1)40 else 0).padding(top=8.dp,bottom=16.dp)) {
-                    Section(group.name)
-                    if(entries.isEmpty()) Copy("No exercises logged")
-                    Small("Week · $before → $after sets")
+                Column(Modifier.arrival(wait=if(i==1)40 else 0).padding(vertical=7.dp)
+                    .background(SurfaceTone,RoundedCornerShape(17.dp)).padding(16.dp)) {
+                    val count = entries.sumOf { entry -> setsByExercise[entry.id].orEmpty().count { it.hasRequiredValues() } }
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        MuscleFigure(group.id,true)
+                        Column(Modifier.weight(1f)) {
+                            Text(group.name,style=typeScale.titleLarge)
+                            Small("Week · $before → $after sets")
+                        }
+                        Small("$count sets",color=Action)
+                    }
+                    if(entries.isEmpty()) Small("No exercises logged",Modifier.padding(top=10.dp))
                     entries.forEach { entry ->
-                        Text(entry.exerciseNameSnapshot,Modifier.padding(top=16.dp,bottom=8.dp),style=typeScale.titleLarge)
-                        if(entry.exerciseNameSnapshot!=entry.categoryNameSnapshot) Small(entry.categoryNameSnapshot)
+                        Spacer(Modifier.height(12.dp))
+                        Line()
+                        Text(entry.exerciseNameSnapshot,Modifier.padding(top=14.dp,bottom=8.dp),style=typeScale.titleLarge)
+                        categories.find { it.id == entry.categoryIdSnapshot }?.let { Small(it.displayLabel(categories)) } ?: Small(entry.categoryNameSnapshot)
                         val logged=setsByExercise[entry.id].orEmpty()
                         if(logged.isEmpty()) Copy("No sets")
                         logged.forEachIndexed { j,set ->
-                            Copy("${j+1}　"+if(set.hasRequiredValues()) set.description() else "Incomplete · Draft")
+                            Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                Text("Set ${j+1}",color=Blue,style=type(13,23,FontWeight.SemiBold))
+                                Text(if(set.hasRequiredValues()) set.description() else "Incomplete · Draft",Modifier.weight(1f))
+                            }
                         }
                     }
                 }
-                Line()
             }
         }
     }
@@ -241,3 +232,11 @@ fun WorkoutDetailScreen(
 private val historyDate = DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm")
 internal fun dateLabel(epochMs: Long): String = historyDate
     .format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
+
+internal fun sessionRange(workout: Workout, zone: ZoneId = ZoneId.systemDefault()): String {
+    val start = Instant.ofEpochMilli(workout.startedAtEpochMs).atZone(zone)
+    val end = workout.finishedAtEpochMs?.let { Instant.ofEpochMilli(it).atZone(zone) }
+        ?: return historyDate.format(start)
+    val endFormat = if (start.toLocalDate() == end.toLocalDate()) DateTimeFormatter.ofPattern("HH:mm") else historyDate
+    return historyDate.format(start) + " – " + endFormat.format(end)
+}

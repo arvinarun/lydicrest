@@ -39,12 +39,15 @@ internal val MotionOn = staticCompositionLocalOf { true }
 @Composable internal fun Modifier.tap(action: () -> Unit, enabled: Boolean = true, radius: Int = 0,
     fill: Color = Color.Transparent, hover: Color = Rule, elevation: Int = 0,
     source: MutableInteractionSource = remember { MutableInteractionSource() },
-    checked: Boolean? = null, tab: Boolean = false): Modifier {
+    checked: Boolean? = null, tab: Boolean = false, groupHead: Boolean = false): Modifier {
     val pressed by source.collectIsPressedAsState()
     val over by source.collectIsHoveredAsState()
     val focus by source.collectIsFocusedAsState()
-    val scale = animateFloatAsState(if (pressed) .97f else 1f,
-        tween(if (pressed) 55 else 180, easing = glide), label = "Press")
+    val moving=MotionOn.current
+    val scale = animateFloatAsState(if (pressed && !groupHead) .984f else 1f,
+        tween(if (!moving) 0 else if (pressed) 85 else 240, easing = glide), label = "Press")
+    val light=animateFloatAsState(if(enabled && !groupHead && (pressed || over)) 1f else 0f,
+        tween(if(!moving) 0 else if(pressed) 85 else 200, easing=CubicBezierEasing(.25f,.1f,.25f,1f)),label="Light")
     val shape = RoundedCornerShape(radius.dp)
     val touch = when {
         tab -> Modifier.selectable(checked == true, source, null, enabled, Role.Tab, action)
@@ -54,9 +57,10 @@ internal val MotionOn = staticCompositionLocalOf { true }
     return then(touch).graphicsLayer {
         scaleX = scale.value
         scaleY = scale.value
+        colorFilter = if(light.value>0f) brightness(1f+.13f*light.value) else null
         alpha = if (enabled) 1f else .42f
     }.then(if (elevation > 0) Modifier.shadow(elevation.dp, shape) else Modifier)
-        .background(if (enabled && over) hover else fill, shape)
+        .background(if (enabled && over && !groupHead) hover else fill, shape)
         .then(if (focus) Modifier.border(3.dp, Action, shape) else Modifier)
 }
 
@@ -92,3 +96,14 @@ internal val MotionOn = staticCompositionLocalOf { true }
     LaunchedEffect(Unit) { delay(140); visible = true }
     if (visible) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Loading("Opening training data…") }
 }
+internal fun brightness(factor:Float) = ColorFilter.colorMatrix(ColorMatrix().apply {
+    setToScale(factor,factor,factor,1f)
+})
+@Composable internal fun rowShift(source:MutableInteractionSource): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val hover by source.collectIsHoveredAsState()
+    val shift=animateFloatAsState(if(pressed) 4f else if(hover) 3f else 0f,
+        tween(if(MotionOn.current) 320 else 0,easing=glide),label="Row offset")
+    return Modifier.graphicsLayer { translationX=shift.value*density }
+}
+
