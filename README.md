@@ -30,7 +30,7 @@ Say I do four sets of weighted dips and two sets of flat dumbbell press on Monda
 
 The two dumbbell sets and two machine sets count toward **one four-set overall chest target**. I’ve met all three chest targets without needing a dedicated chest day or the same equipment twice.
 
-My starting plan is **118 sets across 30 active targets in 10 regions**. In **Library**, open **Edit target** and pick an exercise to set its weekly contribution. The contributions add up to a single minimum for that muscle. For example, setting incline press to 3 and cable fly to 1 gives upper chest a four-set minimum. Four sets of either exercise work just as well. A zero keeps an exercise available as an alternative.
+My starting plan is **118 sets across 30 active targets in 10 regions**. In **Library**, open **Edit target** and pick an exercise to set its weekly contribution. The contributions add up to a single minimum for that muscle. For example, setting incline press to 3 and cable fly to 1 gives upper chest a four-set minimum. Four sets of either exercise work just as well. Choose **Alternative** to keep an exercise available without increasing the minimum. Use **Edit target → Add muscle type** for a new muscle.
 
 You can switch off a target without losing its settings. Home counts each muscle up to its own goal, so extra sets for one muscle can’t fill another’s shortfall. Progress and History still record all the work. There’s no fixed training frequency. Lydicrest doesn’t estimate recovery or prescribe a workload.
 

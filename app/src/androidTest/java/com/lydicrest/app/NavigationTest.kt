@@ -73,8 +73,8 @@ class NavigationTest {
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(chest)
         ui.onNode(chest).performClick()
         scrollTo("Upper chest")
-        ui.onAllNodesWithText("4 sets per week · On Home")[0].performScrollTo().performClick()
-        awaitText("4 sets per week · Off Home")
+        ui.onAllNodesWithText("4 sets per week")[0].performScrollTo().performClick()
+        ui.waitUntil(6000) { runBlocking { db.dao().getCategory("chest_upper")?.enabled == false } }
         val muscle = runBlocking { db.dao().getCategory("chest_upper") }
         Assert.assertEquals(false, muscle?.enabled)
         Assert.assertEquals(4, muscle?.weeklyMinimum)
@@ -84,6 +84,23 @@ class NavigationTest {
         scrollTo("Weighted dips")
         ui.onNodeWithText("Upper chest").assertDoesNotExist()
         ui.onNodeWithText("Incline press").assertDoesNotExist()
+    }
+
+    @Test fun enableUnplannedMuscleAndEditItsAllocation() {
+        tap("Library")
+        val chest = hasText("Chest") and hasStateDescription("Collapsed")
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(chest)
+        ui.onNode(chest).performClick()
+        scrollTo("Set weekly minimum")
+        tap("Set weekly minimum")
+        awaitText("Edit exercise")
+        ui.onNodeWithContentDescription("Weekly sets").performScrollTo().performTextInput("3")
+        ui.onNodeWithText("Save").performScrollTo().performClick()
+        ui.waitUntil(6000) { runBlocking { db.dao().getCategory("serratus")?.weeklyMinimum == 3 } }
+        tap("Home")
+        scrollTo("Chest")
+        tap("Chest")
+        scrollTo("Serratus anterior")
     }
 
     @Test fun exerciseRowsOpenHistoryAndEditing() {
@@ -165,7 +182,11 @@ class NavigationTest {
     @Test fun workoutThroughHistory() {
         tap("Start workout")
         tap("Chest")
-        tap("All muscles")
+        ui.onNodeWithText("All muscles").assertDoesNotExist()
+        tap("Upper chest")
+        tap("Overall chest")
+        tap("Serratus anterior")
+        tap("Lower chest")
         ui.onNodeWithText("Choose a muscle in each region").assertIsNotEnabled()
         tap("Lower chest")
         tap("Start · 1 selected")

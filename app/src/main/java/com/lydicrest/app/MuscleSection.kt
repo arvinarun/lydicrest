@@ -129,7 +129,6 @@ internal fun MuscleFigure(id: String, small: Boolean = false, active:Boolean=fal
 internal fun TargetCategory.displayLabel(): String {
     return name + when {
         isSkill -> " · Skill"
-        isAnchor -> " · Anchor"
         else -> ""
     }
 }

@@ -34,7 +34,7 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 
 private data class CategoryDraft(val existing: TargetCategory?, val groupId: String)
-private data class ExerciseDraft(val existing: Exercise?, val categoryId: String)
+private data class ExerciseDraft(val existing: Exercise?, val categoryId: String, val activate: Boolean = false)
 
 @Composable
 fun LibraryManagerScreen(
@@ -49,6 +49,7 @@ fun LibraryManagerScreen(
     val scope = LocalWriteScope.current
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
+    var newMuscle by remember { mutableStateOf<CategoryDraft?>(null) }
     var categoryDraft by remember { mutableStateOf<CategoryDraft?>(null) }
     var exerciseDraft by remember { mutableStateOf<ExerciseDraft?>(null) }
 
@@ -92,11 +93,11 @@ fun LibraryManagerScreen(
                                     Text(target.displayLabel(), Modifier.weight(1f),fontWeight=FontWeight.Bold)
                                     Link("Edit target") { categoryDraft=CategoryDraft(target,group.id) }
                                 }
-                                if (target.weeklyMinimum > 0) {
-                                    Flag("${target.weeklyMinimum} sets per week · " + if (target.enabled) "On Home" else "Off Home",target.enabled) {
-                                        scope.launch { repository.setEnabled(target.id, !target.enabled) }
-                                    }
-                                } else Small("Off Home · Add sets in Edit target")
+                                val minimum = target.weeklyMinimum
+                                Flag(if (minimum > 0) "$minimum sets per week" else "Set weekly minimum", target.goal > 0) {
+                                    if (minimum > 0) scope.launch { repository.setEnabled(target.id, !target.enabled) }
+                                    else exerciseDraft = ExerciseDraft(byTarget[target.id]?.firstOrNull(), target.id, activate = true)
+                                }
                                 byTarget[target.id].orEmpty().forEach { exercise ->
                                     Row(Modifier.fillMaxWidth().padding(vertical=9.dp), verticalAlignment=Alignment.CenterVertically) {
                                         Text(exercise.name, Modifier.weight(1f).padding(end=12.dp), color=Action)
@@ -105,21 +106,17 @@ fun LibraryManagerScreen(
                                 }
                             }
                         }
-                        Link("+ Weekly target") { categoryDraft=CategoryDraft(null,group.id) }
                     }
                 }
                 Line()
             }
         }
-        item {
-            Link("+ Add weekly target",enabled=groups.isNotEmpty()) {
-                categoryDraft=CategoryDraft(null,filter ?: groups.first().id)
-            }
-        }
+
     }
     categoryDraft?.let { draft ->
         CategoryEditorDialog(
             draft = draft,
+            addMuscle = { newMuscle = CategoryDraft(null,it) },
             members = byTarget[draft.existing?.id].orEmpty(),
             edit = { exerciseDraft = ExerciseDraft(it, requireNotNull(draft.existing).id) },
             groups = groups,
@@ -129,6 +126,13 @@ fun LibraryManagerScreen(
                 scope.launch { repository.saveCategory(draft.existing, groupId, name, enabled, anchor, skill) }
             },
         )
+    }
+    newMuscle?.let { draft ->
+        CategoryEditorDialog(draft, emptyList(), {}, {}, groups, { newMuscle = null }) { region, name, enabled, anchor, skill ->
+            newMuscle = null
+            categoryDraft = null
+            scope.launch { repository.saveCategory(null, region, name, enabled, anchor, skill) }
+        }
     }
     exerciseDraft?.let { draft ->
         ExerciseEditorDialog(
@@ -149,6 +153,7 @@ private fun CategoryEditorDialog(
     draft: CategoryDraft,
     members: List<Exercise>,
     edit: (Exercise?) -> Unit,
+    addMuscle: (String) -> Unit,
     groups: List<MuscleGroup>,
     onDismiss: () -> Unit,
     onSave: (String, String, Boolean, Boolean, Boolean) -> Unit,
@@ -158,17 +163,16 @@ private fun CategoryEditorDialog(
         mutableStateOf(draft.existing?.let { it.enabled || it.weeklyMinimum == 0 } ?: true)
     }
     var groupId by remember(draft) { mutableStateOf(draft.groupId) }
-    var anchor by remember(draft) { mutableStateOf(draft.existing?.isAnchor ?: false) }
+    val anchor = draft.existing?.isAnchor ?: false
     var skill by remember(draft) { mutableStateOf(draft.existing?.isSkill ?: false) }
     Overlay(onDismiss) { close ->
-        Section(if (draft.existing==null) "Add weekly target" else "Edit weekly target")
+        Section(if (draft.existing==null) "Add muscle type" else "Edit weekly target")
         Field("Muscle name",name) { name=it }
         Small("Region")
         Selector(groups.map { it.name },groups.indexOfFirst { it.id==groupId }) { groupId=groups[it].id }
         if (members.any { it.weeklySets > 0 }) {
             Flag("Include in weekly goal", enabled) { enabled=!enabled }
         }
-        Flag("Anchor",anchor) { anchor=!anchor }
         Flag("Skill work",skill) { skill=!skill }
         if (draft.existing != null) {
             Section("Exercises", "${members.sumOf { it.weeklySets }} sets per week")
@@ -178,6 +182,7 @@ private fun CategoryEditorDialog(
                 Small(if (exercise.weeklySets > 0) "${exercise.weeklySets} sets per week" else "Alternative")
             }
             Link("+ Exercise") { edit(null) }
+            Link("Add muscle type") { addMuscle(groupId) }
         }
         Primary("Save",name.isNotBlank(),Modifier.padding(vertical=10.dp)) {
             onSave(groupId,name.trim(),enabled,anchor,skill)
@@ -202,8 +207,11 @@ private fun ExerciseEditorDialog(
 ) {
     var name by remember(draft) { mutableStateOf(draft.existing?.name ?: "") }
     var categoryId by remember(draft) { mutableStateOf(draft.categoryId) }
-    var allocation by remember(draft) { mutableStateOf((draft.existing?.weeklySets ?: 0).toString()) }
-    val sets = allocation.toIntOrNull()
+    val initial = draft.existing?.weeklySets ?: 0
+    var contributes by remember(draft) { mutableStateOf(draft.activate || initial > 0) }
+    var allocation by remember(draft) { mutableStateOf(initial.takeIf { it > 0 }?.toString().orEmpty()) }
+    val sets = if (contributes) allocation.toIntOrNull() else 0
+    val valid = !contributes || (sets != null && sets in 1..999)
     var measurement by remember(draft) { mutableStateOf(draft.existing?.defaultMeasurement ?: "WEIGHT_REPS") }
     Overlay(onDismiss) { close ->
         Section(if(draft.existing==null) "Add exercise" else "Edit exercise")
@@ -213,14 +221,20 @@ private fun ExerciseEditorDialog(
             val group = groups.firstOrNull { it.id==target.muscleGroupId }?.name.orEmpty()
             "$group · ${target.displayLabel()}"
         },categories.indexOfFirst { it.id==categoryId }) { categoryId=categories[it].id }
-        Field("Weekly sets",allocation,keyboard=KeyboardType.Number,
-            error=if (sets == null || sets !in 0..999) "Enter a whole number from 0 to 999." else null) { allocation=it }
-        Small("Use 0 for an alternative. Its sets still count when you train this muscle.")
+        Small("Weekly plan")
+        Selector(listOf("Alternative", "Count toward weekly minimum"), if (contributes) 1 else 0) {
+            contributes = it == 1
+        }
+        Reveal(contributes) {
+            Field("Weekly sets",allocation,keyboard=KeyboardType.Number,
+                error=if (allocation.isNotEmpty() && !valid) "Enter 1 to 999 sets." else null) { allocation=it }
+        }
+        if (!contributes) Small("Logged sets still count toward this muscle’s goal.")
         Small("Default format")
         Selector(measurementTypes.map { it.second },measurementTypes.indexOfFirst { it.first==measurement }) {
             measurement=measurementTypes[it].first
         }
-        Primary("Save",name.isNotBlank() && sets != null && sets in 0..999 && categories.any { it.id==categoryId },Modifier.padding(vertical=10.dp)) {
+        Primary("Save",name.isNotBlank() && valid && categories.any { it.id==categoryId },Modifier.padding(vertical=10.dp)) {
             onSave(categoryId,name.trim(),measurement,requireNotNull(sets))
         }
         Link("Cancel",action=close)

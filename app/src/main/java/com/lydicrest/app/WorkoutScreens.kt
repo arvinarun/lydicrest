@@ -61,11 +61,6 @@ fun GroupSelectionScreen(
                     }
                     Reveal(group.id in selected && targets.size > 1) {
                         Panel {
-                            val all = targets.none { it.id in excluded }
-                            Flag("All muscles", all) {
-                                val remaining = excluded - targets.map { it.id }.toSet()
-                                excluded = ArrayList(if (all) remaining + targets.map { it.id } else remaining)
-                            }
                             targets.forEach { muscle ->
                                 Flag(muscle.name, muscle.id !in excluded) {
                                     excluded = ArrayList(if (muscle.id in excluded) excluded-muscle.id else excluded+muscle.id)
@@ -374,23 +369,20 @@ private fun ExerciseEntryScreen(
             }
             item {
                 Panel {
-                    val sessions = remember(priorPerformance) {
-                        priorPerformance.groupBy { it.workoutId }.values.take(3)
+                    val (last, best) = remember(priorPerformance) {
+                        val sessions = priorPerformance.groupBy { it.workoutId }
+                        val last = sessions.values.firstOrNull().orEmpty()
+                        // Compare like-for-like records using the latest set's format and unit.
+                        val key = last.lastOrNull()?.set?.recordKey()
+                        val record = bestSets(priorPerformance.map { it.set }).firstOrNull { it.recordKey() == key }
+                        val winner = priorPerformance.firstOrNull { it.set.id == record?.id }?.workoutId
+                        last to sessions[winner].orEmpty()
                     }
-                    val best = remember(priorPerformance) {
-                        bestSets(priorPerformance.map { it.set }).take(3).map { set ->
-                            priorPerformance.first { it.set.id == set.id }
-                        }
-                    }
-                    if (sessions.isEmpty()) SessionStrip(emptyList())
-                    sessions.forEachIndexed { index, session ->
-                        if (index > 0) Spacer(Modifier.height(12.dp))
-                        SessionStrip(session, if (index == 0) "Last session" else "Earlier session")
-                    }
-                    if (best.isNotEmpty()) {
+                    val shared = last.isNotEmpty() && last === best
+                    SessionStrip(last, if (shared) "Last & best session" else "Last session")
+                    if (!shared && best.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
-                        Text("Best", fontWeight = FontWeight.Bold)
-                        SetTiles(best, remember(best) { setPeaks(best) }, bestResults = true)
+                        SessionStrip(best, "Best session")
                     }
                 }
                 Link("Remove exercise",color=Danger) {
@@ -434,7 +426,7 @@ fun formatDuration(elapsedMs: Long): String {
 @Composable
 private fun SessionStrip(recent: List<PerformanceEntry>, title: String = "Last session") {
     val stamp = recent.firstOrNull()?.let { dateLabel(it.workoutStartedAtEpochMs) }
-    if (compact || largeType || title != "Last session") {
+    if (compact || largeType) {
         Text(title, fontWeight = FontWeight.Bold)
         if (stamp != null) Small(stamp, Modifier.padding(top = 4.dp))
     } else {
