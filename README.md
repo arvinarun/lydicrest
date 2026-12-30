@@ -6,7 +6,7 @@
 
 I wanted a plan for the week and the freedom to decide what to train when I got to the gym. A fixed split gave me structure, but the muscle group on the schedule wasn’t always the one I felt ready to train. And if I missed a day, I had to decide what to move, what to skip, and where to pick up again.
 
-So I started planning by the week. I set a minimum number of sets for the movements I want to train, then build each workout around two questions.
+So I started planning by the week. I set a minimum number of sets for the muscles I want to train, then build each workout around two questions.
 
 - **What feels ready today?** I consider what’s still sore, how recovered I feel, and how much time I have.
 - **What still needs work this week?** I check which targets I’ve met and where I have sets left.
@@ -17,33 +17,35 @@ This is what works best for me. I built the targets and exercise library to be e
 
 ## How a week works
 
-Each muscle group has one or more weekly targets. A target can belong to a single exercise or be shared by several alternatives. Here’s how chest training works in the starting library.
+Each region contains named muscles or training areas. Each has its own weekly minimum. Here’s the starting plan for chest.
 
 | Weekly target | Exercise options | Minimum |
 | --- | --- | ---: |
-| Weighted dips | Weighted dips | 4 sets |
-| Upper chest | Incline Smith press, low-to-high cable fly, pec deck | 4 sets |
-| Flat press | Flat dumbbell press, machine press | 4 sets |
+| Upper chest | Incline press, low-to-high cable fly | 4 sets |
+| Lower chest | Weighted dips, high-to-low cable fly | 4 sets |
+| Overall chest | Flat press, machine press, pec deck | 4 sets |
 | **Chest total** | | **12 sets** |
 
 Say I do four sets of weighted dips and two sets of flat dumbbell press on Monday. On Wednesday, my chest still feels sore, so I check my remaining targets and choose back. By Friday, I feel ready to train chest again. The dumbbells are taken, so I do two sets on the chest press machine and four sets of incline Smith press.
 
-The two dumbbell sets and two machine sets count toward **one four-set flat press target**. I’ve met all three chest targets without needing a dedicated chest day or the same equipment twice.
+The two dumbbell sets and two machine sets count toward **one four-set overall chest target**. I’ve met all three chest targets without needing a dedicated chest day or the same equipment twice.
 
-The example uses my own starting numbers. The default library totals **111 sets across nine muscle groups**. You can change the minimums in **Library** to suit your training. Lydicrest doesn’t estimate recovery or prescribe a workload.
+My starting plan is **118 sets across 30 active targets in 10 regions**. In **Library**, open **Edit target** and pick an exercise to set its weekly contribution. The contributions add up to a single minimum for that muscle. For example, setting incline press to 3 and cable fly to 1 gives upper chest a four-set minimum. Four sets of either exercise work just as well. A zero keeps an exercise available as an alternative.
+
+You can switch off a target without losing its settings. Home counts each muscle up to its own goal, so extra sets for one muscle can’t fill another’s shortfall. Progress and History still record all the work. There’s no fixed training frequency. Lydicrest doesn’t estimate recovery or prescribe a workload.
 
 ## Using the app
 
 1. **Open Home** to see your weekly total. Expand a muscle group to check individual targets and exercise alternatives. The week starts at midnight on Monday in your device’s local time.
-2. **Start a workout** and select muscle groups in the order you want to train them. Choose an exercise to see your previous performance alongside the set editor.
+2. **Start a workout** and select regions in training order. Keep the full region or choose individual muscles. Choose an exercise to see your previous performance alongside the set editor.
 3. **Log your sets.** Use **Add set** for a blank entry or **Repeat last set** to reuse the previous values. Only completed sets count toward weekly targets, on the day you complete them. **Complete exercise** takes you back to the workout.
 4. **Finish and review.** The summary shows your session time, sets, weekly progress, and any personal records. You can pause the timer or check previous workouts during a session without ending it.
 
 | Screen | What you can do |
 | --- | --- |
-| **Progress** | Compare monthly sets, workouts, and minutes. Explore training days, muscle group coverage, improved bests, and six-month exercise trends. |
+| **Progress** | Review daily set volume, training frequency, and average workout length. Explore training days, muscle group coverage, improved bests, and six-month exercise trends. |
 | **History** | Revisit a workout, review its summary, correct entries, or delete the session and its sets. |
-| **Library** | Search exercises, edit weekly targets, group alternatives, and choose how each exercise is measured. |
+| **Library** | Open **Edit target** to add or edit exercises, group alternatives, and choose how each exercise is measured. |
 | **Settings** | Choose kg or lb, log bodyweight, and open **Data & backup** for backups and exports. Changing the default unit leaves earlier records in their original units. |
 
 ## Your data
@@ -67,10 +69,8 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions also tests and builds pushes to `main`. The workflow requires the configured signing secrets to publish an APK artifact.
 
-Debug builds include optional sample workouts under **History → Sample tools**. These count toward reports until removed.
-
 ### Data compatibility
 
-Keep the application ID `com.lydicrest.app` and database name `lydicrest.db` stable across updates. Room schema version 3 includes migrations from 1 to 2 and 2 to 3. Preserve seed IDs and historical exercise snapshots when changing the library. Use explicit migrations to protect existing records.
+Keep the application ID `com.lydicrest.app` and database name `lydicrest.db` stable across updates. Room schema version 4 includes migrations from versions 1, 2 and 3. Full backup format 2 includes weekly allocations and workout selections. Format 1 backups upgrade on import. Preserve seed IDs and historical exercise snapshots when changing the library. Use explicit migrations to protect existing records.
 
 See the [release checklist](docs/V1_READINESS.md) and [project status](PROJECT_STATUS.md) for development notes.

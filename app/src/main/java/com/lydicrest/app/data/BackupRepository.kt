@@ -124,17 +124,17 @@ internal data class BackupData(
 
 private fun encode(data: BackupData): JSONObject = JSONObject().apply {
     put("format", "lydicrest-full-backup")
-    put("formatVersion", 1)
+    put("formatVersion", 2)
     put("defaultWeightUnit", data.defaultWeightUnit)
     put("groups", array(data.groups) { record("id" to it.id, "name" to it.name, "sortOrder" to it.sortOrder) })
     put("categories", array(data.categories) { record(
         "id" to it.id, "muscleGroupId" to it.muscleGroupId, "name" to it.name,
         "weeklyMinimum" to it.weeklyMinimum, "sortOrder" to it.sortOrder,
-        "isAnchor" to it.isAnchor, "isSkill" to it.isSkill, "archived" to it.archived,
+        "enabled" to it.enabled, "isAnchor" to it.isAnchor, "isSkill" to it.isSkill, "archived" to it.archived,
     ) })
     put("exercises", array(data.exercises) { record(
         "id" to it.id, "categoryId" to it.categoryId, "name" to it.name,
-        "defaultMeasurement" to it.defaultMeasurement, "sortOrder" to it.sortOrder, "archived" to it.archived,
+        "weeklySets" to it.weeklySets, "defaultMeasurement" to it.defaultMeasurement, "sortOrder" to it.sortOrder, "archived" to it.archived,
     ) })
     put("workouts", array(data.workouts) { record(
         "id" to it.id, "startedAtEpochMs" to it.startedAtEpochMs, "finishedAtEpochMs" to it.finishedAtEpochMs,
@@ -142,7 +142,7 @@ private fun encode(data: BackupData): JSONObject = JSONObject().apply {
         "timerRunning" to it.timerRunning,
     ) })
     put("workoutGroups", array(data.workoutGroups) { record(
-        "workoutId" to it.workoutId, "muscleGroupId" to it.muscleGroupId, "sortOrder" to it.sortOrder,
+        "muscles" to it.muscles, "workoutId" to it.workoutId, "muscleGroupId" to it.muscleGroupId, "sortOrder" to it.sortOrder,
     ) })
     put("workoutExercises", array(data.workoutExercises) { record(
         "id" to it.id, "workoutId" to it.workoutId, "exerciseIdSnapshot" to it.exerciseIdSnapshot,
@@ -165,19 +165,20 @@ private fun encode(data: BackupData): JSONObject = JSONObject().apply {
 }
 
 private fun decode(root: JSONObject): BackupData {
-    require(root.getString("format") == "lydicrest-full-backup" && root.getInt("formatVersion") == 1) {
+    val legacy = root.getInt("formatVersion") == 1
+    require(root.getString("format") == "lydicrest-full-backup" && root.getInt("formatVersion") in 1..2) {
         "Unsupported Lydicrest backup"
     }
-    return BackupData(
+    val parsed = BackupData(
         groups = root.records("groups") { MuscleGroup(it.getString("id"), it.getString("name"), it.getInt("sortOrder")) },
         categories = root.records("categories") { TargetCategory(
             id = it.getString("id"), muscleGroupId = it.getString("muscleGroupId"), name = it.getString("name"),
             weeklyMinimum = it.getInt("weeklyMinimum"), sortOrder = it.getInt("sortOrder"),
-            isAnchor = it.getBoolean("isAnchor"), isSkill = it.getBoolean("isSkill"), archived = it.getBoolean("archived"),
+            enabled = legacy || it.getBoolean("enabled"), isAnchor = it.getBoolean("isAnchor"), isSkill = it.getBoolean("isSkill"), archived = it.getBoolean("archived"),
         ) },
         exercises = root.records("exercises") { Exercise(
             id = it.getString("id"), categoryId = it.getString("categoryId"), name = it.getString("name"),
-            defaultMeasurement = it.getString("defaultMeasurement"), sortOrder = it.getInt("sortOrder"),
+            weeklySets = if (legacy) 0 else it.getInt("weeklySets"), defaultMeasurement = it.getString("defaultMeasurement"), sortOrder = it.getInt("sortOrder"),
             archived = it.getBoolean("archived"),
         ) },
         workouts = root.records("workouts") { Workout(
@@ -189,6 +190,7 @@ private fun decode(root: JSONObject): BackupData {
         ) },
         workoutGroups = root.records("workoutGroups") { WorkoutGroup(
             it.getString("workoutId"), it.getString("muscleGroupId"), it.getInt("sortOrder"),
+            if (legacy) "" else it.getString("muscles"),
         ) },
         workoutExercises = root.records("workoutExercises") { WorkoutExercise(
             id = it.getString("id"), workoutId = it.getString("workoutId"),
@@ -211,6 +213,10 @@ private fun decode(root: JSONObject): BackupData {
         ) },
         defaultWeightUnit = root.optString("defaultWeightUnit", "kg"),
     )
+    if (!legacy) return parsed
+    validateBackup(parsed)
+    val plan = upgradePlan(parsed.groups, parsed.categories, parsed.exercises)
+    return parsed.copy(groups = plan.groups, categories = plan.categories, exercises = plan.exercises)
 }
 
 internal fun validateBackup(data: BackupData) {
@@ -232,7 +238,7 @@ internal fun validateBackup(data: BackupData) {
     val workoutIds = data.workouts.map { it.id }.toSet()
     val workoutExerciseIds = data.workoutExercises.map { it.id }.toSet()
     require(data.categories.all { it.muscleGroupId in groupIds && it.weeklyMinimum >= 0 })
-    require(data.exercises.all { it.categoryId in categoryIds })
+    require(data.exercises.all { it.categoryId in categoryIds && it.weeklySets >= 0 })
     require(data.workoutGroups.all { it.workoutId in workoutIds && it.muscleGroupId in groupIds })
     val selections = data.workoutGroups.map { it.workoutId to it.muscleGroupId }.toSet()
     val formats = setOf("WEIGHT_REPS", "ADDED_WEIGHT_REPS", "WEIGHT_TIME", "PIN_REPS", "PIN_TIME", "REPS_ONLY", "TIME_ONLY")

@@ -55,7 +55,7 @@ fun LibraryManagerScreen(
     val byTarget = remember(exercises) { exercises.groupBy { it.categoryId } }
     val visible = categories.filter { target ->
         (filter == null || filter == target.muscleGroupId) &&
-            (target.displayLabel(categories).contains(search.trim(), true) || target.name.contains(search.trim(), true) || byTarget[target.id].orEmpty().any {
+            (target.displayLabel().contains(search.trim(), true) || target.name.contains(search.trim(), true) || byTarget[target.id].orEmpty().any {
                 it.categoryId == target.id && it.name.contains(search.trim(), true)
             })
     }
@@ -83,18 +83,25 @@ fun LibraryManagerScreen(
             var open by rememberSaveable(group.id,reveal) { mutableStateOf(reveal) }
             val count = targets.sumOf { byTarget[it.id].orEmpty().size }
             Column(Modifier.arrival(wait=if(i%2==0)40 else 0)) {
-                GroupHeader(group,0,0,open,library="$count exercises · ${targets.size} targets") { open=!open }
+                GroupHeader(group,0,0,open,library="$count exercises · ${targets.size} muscles") { open=!open }
                 Reveal(open) {
                     Panel {
                         targets.forEach { target ->
                             Column(Modifier.padding(vertical=10.dp)) {
                                 Row(verticalAlignment=Alignment.CenterVertically) {
-                                    Text(target.displayLabel(categories), Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                                    Text(target.displayLabel(), Modifier.weight(1f),fontWeight=FontWeight.Bold)
                                     Link("Edit target") { categoryDraft=CategoryDraft(target,group.id) }
                                 }
-                                Small("${target.weeklyMinimum} sets per week")
+                                if (target.weeklyMinimum > 0) {
+                                    Flag("${target.weeklyMinimum} sets per week · " + if (target.enabled) "On Home" else "Off Home",target.enabled) {
+                                        scope.launch { repository.setEnabled(target.id, !target.enabled) }
+                                    }
+                                } else Small("Off Home · Add sets in Edit target")
                                 byTarget[target.id].orEmpty().forEach { exercise ->
-                                    Text(exercise.name, Modifier.padding(vertical=9.dp), color=Action)
+                                    Row(Modifier.fillMaxWidth().padding(vertical=9.dp), verticalAlignment=Alignment.CenterVertically) {
+                                        Text(exercise.name, Modifier.weight(1f).padding(end=12.dp), color=Action)
+                                        Small(if (exercise.weeklySets == 0) "Alternative" else "${exercise.weeklySets} sets")
+                                    }
                                 }
                             }
                         }
@@ -117,9 +124,9 @@ fun LibraryManagerScreen(
             edit = { exerciseDraft = ExerciseDraft(it, requireNotNull(draft.existing).id) },
             groups = groups,
             onDismiss = { categoryDraft = null },
-            onSave = { groupId, name, minimum, anchor, skill ->
+            onSave = { groupId, name, enabled, anchor, skill ->
                 categoryDraft = null
-                scope.launch { repository.saveCategory(draft.existing, groupId, name, minimum, anchor, skill) }
+                scope.launch { repository.saveCategory(draft.existing, groupId, name, enabled, anchor, skill) }
             },
         )
     }
@@ -129,9 +136,9 @@ fun LibraryManagerScreen(
             categories = categories,
             groups = groups,
             onDismiss = { exerciseDraft = null },
-            onSave = { categoryId, name, measurement ->
+            onSave = { categoryId, name, measurement, sets ->
                 exerciseDraft = null
-                scope.launch { repository.saveExercise(draft.existing, categoryId, name, measurement) }
+                scope.launch { repository.saveExercise(draft.existing, categoryId, name, measurement, sets) }
             },
         )
     }
@@ -144,35 +151,41 @@ private fun CategoryEditorDialog(
     edit: (Exercise?) -> Unit,
     groups: List<MuscleGroup>,
     onDismiss: () -> Unit,
-    onSave: (String, String, Int, Boolean, Boolean) -> Unit,
+    onSave: (String, String, Boolean, Boolean, Boolean) -> Unit,
 ) {
     var name by remember(draft) { mutableStateOf(draft.existing?.name ?: "") }
-    var minimumText by remember(draft) { mutableStateOf(draft.existing?.weeklyMinimum?.toString() ?: "0") }
+    var enabled by remember(draft, members.any { it.weeklySets > 0 }) {
+        mutableStateOf(draft.existing?.let { it.enabled || it.weeklyMinimum == 0 } ?: true)
+    }
     var groupId by remember(draft) { mutableStateOf(draft.groupId) }
     var anchor by remember(draft) { mutableStateOf(draft.existing?.isAnchor ?: false) }
     var skill by remember(draft) { mutableStateOf(draft.existing?.isSkill ?: false) }
-    val minimum = minimumText.toIntOrNull()
     Overlay(onDismiss) { close ->
         Section(if (draft.existing==null) "Add weekly target" else "Edit weekly target")
-        Field("Category name",name,next=true) { name=it }
-        Field("Weekly minimum",minimumText,keyboard=KeyboardType.Number,
-            error=if (minimum==null || minimum<0) "Use a whole number from zero." else null) { minimumText=it }
-        Small("Muscle group")
+        Field("Muscle name",name) { name=it }
+        Small("Region")
         Selector(groups.map { it.name },groups.indexOfFirst { it.id==groupId }) { groupId=groups[it].id }
+        if (members.any { it.weeklySets > 0 }) {
+            Flag("Include in weekly goal", enabled) { enabled=!enabled }
+        }
         Flag("Anchor",anchor) { anchor=!anchor }
         Flag("Skill work",skill) { skill=!skill }
         if (draft.existing != null) {
-            Section("Exercises")
-            members.forEach { exercise -> ActionRow(exercise.name) { edit(exercise) } }
+            Section("Exercises", "${members.sumOf { it.weeklySets }} sets per week")
+            Small("Tap an exercise to assign sets. All options share the same weekly goal.")
+            members.forEach { exercise ->
+                ActionRow(exercise.name) { edit(exercise) }
+                Small(if (exercise.weeklySets > 0) "${exercise.weeklySets} sets per week" else "Alternative")
+            }
             Link("+ Exercise") { edit(null) }
         }
-        Primary("Save",name.isNotBlank() && minimum!=null && minimum>=0,Modifier.padding(vertical=10.dp)) {
-            onSave(groupId,name.trim(),minimum ?: 0,anchor,skill)
+        Primary("Save",name.isNotBlank(),Modifier.padding(vertical=10.dp)) {
+            onSave(groupId,name.trim(),enabled,anchor,skill)
         }
         Link("Cancel",action=close)
     }
 }
-@Composable private fun Flag(label:String, value:Boolean, toggle:()->Unit) {
+@Composable internal fun Flag(label:String, value:Boolean, toggle:()->Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min=48.dp).tap(toggle,checked=value),verticalAlignment=Alignment.CenterVertically) {
         Checkbox(value,null,colors=CheckboxDefaults.colors(checkedColor=Action,checkmarkColor=Ground))
         Text(label,Modifier.padding(start=12.dp),style=type(14,20,FontWeight.SemiBold))
@@ -185,25 +198,30 @@ private fun ExerciseEditorDialog(
     categories: List<TargetCategory>,
     groups: List<MuscleGroup>,
     onDismiss: () -> Unit,
-    onSave: (String, String, String) -> Unit,
+    onSave: (String, String, String, Int) -> Unit,
 ) {
     var name by remember(draft) { mutableStateOf(draft.existing?.name ?: "") }
     var categoryId by remember(draft) { mutableStateOf(draft.categoryId) }
+    var allocation by remember(draft) { mutableStateOf((draft.existing?.weeklySets ?: 0).toString()) }
+    val sets = allocation.toIntOrNull()
     var measurement by remember(draft) { mutableStateOf(draft.existing?.defaultMeasurement ?: "WEIGHT_REPS") }
     Overlay(onDismiss) { close ->
         Section(if(draft.existing==null) "Add exercise" else "Edit exercise")
         Field("Exercise name",name) { name=it }
-        Small("Weekly target")
+        Small("Muscle")
         Selector(categories.map { target ->
             val group = groups.firstOrNull { it.id==target.muscleGroupId }?.name.orEmpty()
-            "$group · ${target.displayLabel(categories)}"
+            "$group · ${target.displayLabel()}"
         },categories.indexOfFirst { it.id==categoryId }) { categoryId=categories[it].id }
+        Field("Weekly sets",allocation,keyboard=KeyboardType.Number,
+            error=if (sets == null || sets !in 0..999) "Enter a whole number from 0 to 999." else null) { allocation=it }
+        Small("Use 0 for an alternative. Its sets still count when you train this muscle.")
         Small("Default format")
         Selector(measurementTypes.map { it.second },measurementTypes.indexOfFirst { it.first==measurement }) {
             measurement=measurementTypes[it].first
         }
-        Primary("Save",name.isNotBlank() && categories.any { it.id==categoryId },Modifier.padding(vertical=10.dp)) {
-            onSave(categoryId,name.trim(),measurement)
+        Primary("Save",name.isNotBlank() && sets != null && sets in 0..999 && categories.any { it.id==categoryId },Modifier.padding(vertical=10.dp)) {
+            onSave(categoryId,name.trim(),measurement,requireNotNull(sets))
         }
         Link("Cancel",action=close)
     }

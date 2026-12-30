@@ -59,7 +59,7 @@ class CsvExporter(private val database: AppDatabase, private val resolver: Conte
                         exercise.muscleGroupNameSnapshot,
                         exercise.categoryIdSnapshot,
                         exercise.categoryNameSnapshot,
-                        targetsById[exercise.categoryIdSnapshot]?.weeklyMinimum,
+                        targetsById[exercise.categoryIdSnapshot]?.goal,
                         exercise.completedAtEpochMs.takeIf { it > 0 }?.let(::localTime),
                     )
                     val sets = setsByExercise[exercise.id].orEmpty()

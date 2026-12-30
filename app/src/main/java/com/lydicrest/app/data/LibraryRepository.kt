@@ -6,25 +6,30 @@ import java.util.UUID
 class LibraryRepository(private val database: AppDatabase) {
     private val dao = database.dao()
 
-    suspend fun saveCategory(existing: TargetCategory?, groupId: String, name: String, minimum: Int, anchor: Boolean, skill: Boolean) =
+    suspend fun setEnabled(id: String, enabled: Boolean) = database.withTransaction {
+        val muscle = requireNotNull(dao.getCategory(id))
+        dao.updateCategory(muscle.copy(enabled = enabled))
+    }
+
+    suspend fun saveCategory(existing: TargetCategory?, groupId: String, name: String, enabled: Boolean, anchor: Boolean, skill: Boolean) =
         database.withTransaction {
-            require(name.isNotBlank() && minimum >= 0)
+            require(name.isNotBlank())
             require(dao.getMuscleGroup(groupId) != null)
             if (existing == null) {
                 dao.insertCategory(TargetCategory(
                     id = UUID.randomUUID().toString(),
                     muscleGroupId = groupId,
                     name = name.trim(),
-                    weeklyMinimum = minimum,
+                    weeklyMinimum = 0, enabled = enabled,
                     sortOrder = (dao.maxCategoryOrder(groupId) ?: -1) + 1,
                     isAnchor = anchor,
                     isSkill = skill,
                 ))
             } else {
-                dao.updateCategory(existing.copy(
+                dao.updateCategory(requireNotNull(dao.getCategory(existing.id)).copy(
                     muscleGroupId = groupId,
                     name = name.trim(),
-                    weeklyMinimum = minimum,
+                    enabled = enabled,
                     sortOrder = if (existing.muscleGroupId == groupId) existing.sortOrder else (dao.maxCategoryOrder(groupId) ?: -1) + 1,
                     isAnchor = anchor,
                     isSkill = skill,
@@ -32,16 +37,18 @@ class LibraryRepository(private val database: AppDatabase) {
             }
         }
 
-    suspend fun saveExercise(existing: Exercise?, categoryId: String, name: String, measurement: String) =
+    suspend fun saveExercise(existing: Exercise?, categoryId: String, name: String, measurement: String, weeklySets: Int) =
         database.withTransaction {
             require(name.isNotBlank())
-            require(dao.getCategory(categoryId) != null)
+            require(weeklySets >= 0)
+            val target = requireNotNull(dao.getCategory(categoryId))
             if (existing == null) {
                 dao.insertExercise(Exercise(
                     id = UUID.randomUUID().toString(),
                     categoryId = categoryId,
                     name = name.trim(),
                     defaultMeasurement = measurement,
+                    weeklySets = weeklySets,
                     sortOrder = (dao.maxLibraryExerciseOrder(categoryId) ?: -1) + 1,
                 ))
             } else {
@@ -49,9 +56,13 @@ class LibraryRepository(private val database: AppDatabase) {
                     categoryId = categoryId,
                     name = name.trim(),
                     defaultMeasurement = measurement,
+                    weeklySets = weeklySets,
                     sortOrder = if (existing.categoryId == categoryId) existing.sortOrder else (dao.maxLibraryExerciseOrder(categoryId) ?: -1) + 1,
                 ))
             }
+            if (target.weeklyMinimum == 0 && weeklySets > 0) dao.updateCategory(target.copy(enabled = true))
+            dao.refreshMinimum(categoryId)
+            if (existing != null && existing.categoryId != categoryId) dao.refreshMinimum(existing.categoryId)
         }
-
 }
+

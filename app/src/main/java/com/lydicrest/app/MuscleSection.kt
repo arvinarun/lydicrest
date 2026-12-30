@@ -37,7 +37,8 @@ import java.time.format.DateTimeFormatter
 private val highlights = mapOf(
     "chest" to "M33 24 Q39 21 46 25 L44 31 Q39 34 33 31 Z",
     "back" to "M33 18 L45 23 Q43 34 39 39 L33 46 Z",
-    "shoulders" to "M33 16 Q40 20 47 21 Q52 23 51 30 L45 27 L43 23 L33 21 Z",
+    "shoulders" to "M43 21 Q51 20 51 30 L45 27 Z",
+    "traps" to "M33 15 L44 21 L39 23 L33 34 Z",
     "biceps" to "M46 28 Q51 27 52 37 L48 39 Q44 34 46 28 Z",
     "triceps" to "M48 27 Q52 27 53 36 L50 40 L47 34 Z",
     "forearms" to "M49 40 L54 38 Q57 43 58 50 L55 51 Z",
@@ -52,7 +53,7 @@ internal fun MuscleFigure(id: String, small: Boolean = false, active:Boolean=fal
     Spacer(Modifier.size(if (small) 34.dp else if (compact) 34.dp else 44.dp, if (small) 54.dp else 66.dp).graphicsLayer { colorFilter=if(light.value>1f) brightness(light.value) else null }.drawWithCache {
         fun path(data: String) = PathParser().parsePathString(data).toPath()
         val outline = path("M32 3 Q39 3 37 11 L36 14 L37 17 L47 20 Q53 21 53 31 L55 38 Q58 41 59 50 L61 55 L59 58 L55 54 L53 49 L47 40 L44 32 L41 43 Q47 56 44 65 L43 71 Q46 78 42 90 L44 96 L37 96 L36 90 L35 73 L32 57")
-        val rear = id == "back" || id == "triceps"
+        val rear = id == "traps" || id == "back" || id == "triceps"
         val detail = path(if (rear) "M32 18 L32 44 M33 23 L44 26 L37 32 M33 51 Q39 55 43 51"
             else "M32 23 L42 21 M32 31 Q40 35 44 30 M32 55 L42 47 M37 71 L42 71")
         val focus = highlights[id]?.let { path(it) }
@@ -125,10 +126,8 @@ internal fun MuscleFigure(id: String, small: Boolean = false, active:Boolean=fal
     }
     ProgressIndicator(count,goal)
 }
-internal fun TargetCategory.displayLabel(peers: List<TargetCategory>): String {
-    val number = peers.filter { it.muscleGroupId == muscleGroupId }.indexOfFirst { it.id == id } + 1
-    val title = if (number > 0) "Target $number" else name
-    return title + when {
+internal fun TargetCategory.displayLabel(): String {
+    return name + when {
         isSkill -> " · Skill"
         isAnchor -> " · Anchor"
         else -> ""

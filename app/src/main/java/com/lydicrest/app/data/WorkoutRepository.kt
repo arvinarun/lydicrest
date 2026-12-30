@@ -7,13 +7,15 @@ import java.util.UUID
 class WorkoutRepository(private val database: AppDatabase) {
     private val dao = database.dao()
 
-    suspend fun startWorkout(groupIds: List<String>): String = database.withTransaction {
+    suspend fun startWorkout(groupIds: List<String>, muscles: Map<String, List<String>> = emptyMap()): String = database.withTransaction {
         require(groupIds.isNotEmpty())
         dao.getActiveWorkout()?.let { return@withTransaction it.id }
         val workout = Workout(UUID.randomUUID().toString(), System.currentTimeMillis())
         dao.insertWorkout(workout)
         dao.insertWorkoutGroups(groupIds.distinct().mapIndexed { index, groupId ->
-            WorkoutGroup(workout.id, groupId, index)
+            val selection = muscles[groupId].orEmpty()
+            require(selection.all { dao.getCategory(it)?.muscleGroupId == groupId })
+            WorkoutGroup(workout.id, groupId, index, selection.joinToString(","))
         })
         workout.id
     }
@@ -65,8 +67,10 @@ class WorkoutRepository(private val database: AppDatabase) {
         val exercise = dao.getExercise(exerciseId) ?: return@withTransaction null
         val category = dao.getCategory(exercise.categoryId) ?: return@withTransaction null
         val group = dao.getMuscleGroup(category.muscleGroupId) ?: return@withTransaction null
-        if (dao.selectedGroupCount(workoutId, group.id) == 0) {
-            return@withTransaction null
+        val selection = dao.selectedMuscles(workoutId, group.id) ?: return@withTransaction null
+        if (selection.isNotEmpty()) {
+            val ids = selection.split(',')
+            if (category.id !in ids && ids.any { dao.getCategory(it)?.muscleGroupId == group.id }) return@withTransaction null
         }
         val id = UUID.randomUUID().toString()
         dao.insertWorkoutExercise(WorkoutExercise(
@@ -97,14 +101,14 @@ class WorkoutRepository(private val database: AppDatabase) {
         true
     }
 
-    suspend fun addSet(workoutExerciseId: String, type: String) = database.withTransaction {
+    suspend fun addSet(workoutExerciseId: String, type: String? = null) = database.withTransaction {
         val parent = dao.getWorkoutExercise(workoutExerciseId) ?: return@withTransaction
         if (dao.getWorkout(parent.workoutId) == null) return@withTransaction
         dao.insertLoggedSet(LoggedSet(
             id = UUID.randomUUID().toString(),
             workoutExerciseId = workoutExerciseId,
             sortOrder = (dao.maxSetOrder(workoutExerciseId) ?: -1) + 1,
-            measurementType = type,
+            measurementType = type ?: dao.getExercise(parent.exerciseIdSnapshot)?.defaultMeasurement ?: "WEIGHT_REPS",
         ))
         if (parent.completedAtEpochMs > 0) dao.updateWorkoutExercise(parent.copy(completedAtEpochMs = 0))
     }
@@ -118,6 +122,7 @@ class WorkoutRepository(private val database: AppDatabase) {
             return@withTransaction false
         }
         dao.insertLoggedSet(last.repeated(UUID.randomUUID().toString(), workout, System.currentTimeMillis()))
+        if (workout.finishedAtEpochMs == null) rememberFormat(parent.exerciseIdSnapshot, last.measurementType)
         if (parent.completedAtEpochMs > 0) dao.updateWorkoutExercise(parent.copy(completedAtEpochMs = 0))
         true
     }
@@ -154,11 +159,20 @@ class WorkoutRepository(private val database: AppDatabase) {
         it.copy(machineLabel = label, machineValue = value)
     }
 
+    private suspend fun rememberFormat(exerciseId: String, format: String) {
+        val exercise = dao.getExercise(exerciseId) ?: return
+        if (exercise.defaultMeasurement != format) dao.updateExercise(exercise.copy(defaultMeasurement = format))
+    }
+
     private suspend fun mutateSet(id: String, change: (LoggedSet) -> LoggedSet) = database.withTransaction {
         val original = dao.getLoggedSet(id) ?: return@withTransaction
         val parent = dao.getWorkoutExercise(original.workoutExerciseId) ?: return@withTransaction
         val workout = dao.getWorkout(parent.workoutId) ?: return@withTransaction
         val changed = change(original)
+        // Historical corrections must not change the default for future training.
+        if (workout.finishedAtEpochMs == null && changed.measurementType != original.measurementType) {
+            rememberFormat(parent.exerciseIdSnapshot, changed.measurementType)
+        }
         val completedAt = completedAtAfterEdit(original, changed, workout, System.currentTimeMillis())
         dao.updateLoggedSet(changed.copy(completedAtEpochMs = completedAt))
         if (parent.completedAtEpochMs > 0) dao.updateWorkoutExercise(parent.copy(completedAtEpochMs = 0))

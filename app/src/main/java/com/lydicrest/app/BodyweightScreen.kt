@@ -102,7 +102,7 @@ fun BodyweightScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifi
                         editUnit = entry.weightUnit
                         editDateText = Instant.ofEpochMilli(entry.recordedAtEpochMs).atZone(ZoneId.systemDefault()).toLocalDate().toString()
                 }),verticalAlignment=Alignment.CenterVertically) {
-                    Text("${localDay(entry.recordedAtEpochMs)}　${entry.weightValue} ${entry.weightUnit}",
+                    Text("${localDay(entry.recordedAtEpochMs)} · ${entry.weightValue} ${entry.weightUnit}",
                         Modifier.weight(1f),color=Action,style=typeScale.labelLarge)
                     Chevron(editing)
                 }

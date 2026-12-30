@@ -77,8 +77,16 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         key(set.completedAtEpochMs > 0) {
-            Text("Set $number　"+if (set.completedAtEpochMs>0) "✓ Saved" else "· Draft",
-                Modifier.weight(1f).arrival(250).semantics { liveRegion=LiveRegionMode.Polite },fontWeight=FontWeight.Bold)
+            Row(Modifier.weight(1f).arrival(250).semantics(mergeDescendants=true) { liveRegion=LiveRegionMode.Polite },
+                horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text("Set $number",fontWeight=FontWeight.Bold)
+                if (set.completedAtEpochMs>0) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Glyph(11,Ink,Modifier.size(17.dp))
+                        Text("Saved",fontWeight=FontWeight.Bold)
+                    }
+                } else Text("Draft",fontWeight=FontWeight.Bold)
+            }
         }
         GlyphButton(8,"Remove set $number") { pending="remove" }
     }

@@ -39,9 +39,10 @@ fun GroupSelectionScreen(
     categories: List<TargetCategory>,
     weeklyCounts: Map<String, Int>,
     onBack: () -> Unit,
-    onStart: (List<String>) -> Unit,
+    onStart: (List<String>, Map<String, List<String>>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var excluded by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     Column(modifier.fillMaxSize()) {
         Top(onBack,"Home")
@@ -53,16 +54,41 @@ fun GroupSelectionScreen(
             itemsIndexed(groups,key={ _,g -> g.id }) { i,group ->
                 val targets=categories.filter { it.muscleGroupId==group.id }
                 Column(Modifier.arrival(wait=if(i%2==0)40 else 0)) {
-                    GroupHeader(group,targets.sumOf { weeklyCounts[it.id] ?: 0 },targets.sumOf { it.weeklyMinimum },
+                    GroupHeader(group,targets.credit(weeklyCounts),targets.sumOf { it.goal },
                         order=selected.indexOf(group.id)+1) {
                         selected=ArrayList(if(group.id in selected) selected-group.id else selected+group.id)
+                        excluded = ArrayList(excluded - targets.map { it.id }.toSet())
+                    }
+                    Reveal(group.id in selected && targets.size > 1) {
+                        Panel {
+                            val all = targets.none { it.id in excluded }
+                            Flag("All muscles", all) {
+                                val remaining = excluded - targets.map { it.id }.toSet()
+                                excluded = ArrayList(if (all) remaining + targets.map { it.id } else remaining)
+                            }
+                            targets.forEach { muscle ->
+                                Flag(muscle.name, muscle.id !in excluded) {
+                                    excluded = ArrayList(if (muscle.id in excluded) excluded-muscle.id else excluded+muscle.id)
+                                }
+                            }
+                        }
                     }
                     Line()
                 }
             }
         }
-        Footer(if(selected.isEmpty()) "Start" else "Start · ${selected.size} selected",selected.isNotEmpty()) {
-            onStart(selected.toList())
+        val ready = selected.isNotEmpty() && selected.all { id ->
+            categories.any { it.muscleGroupId == id && it.id !in excluded }
+        }
+        Footer(when {
+            selected.isEmpty() -> "Start"
+            !ready -> "Choose a muscle in each region"
+            else -> "Start · ${selected.size} selected"
+        },ready) {
+            onStart(selected.toList(),selected.associateWith { id ->
+                val all = categories.filter { it.muscleGroupId == id }.map { it.id }
+                if (all.none { it in excluded }) emptyList() else all.filterNot { it in excluded }
+            })
         }
     }
 }
@@ -107,6 +133,13 @@ fun ActiveWorkoutScreen(
 
 
     val setsByExercise = remember(loggedSets) { loggedSets.groupBy { it.workoutExerciseId } }
+    val scopeByGroup = remember(workoutGroups, categories) {
+        workoutGroups.associate { row ->
+            val all = categories.filter { it.muscleGroupId == row.muscleGroupId }
+            val ids = row.muscles.split(',').toSet()
+            row.muscleGroupId to all.filter { it.id in ids }.ifEmpty { all }
+        }
+    }
     val orderedGroups = workoutGroups.mapNotNull { selected ->
         groups.firstOrNull { it.id == selected.muscleGroupId }
     }
@@ -128,8 +161,6 @@ fun ActiveWorkoutScreen(
             item = focusedExercise,
             categories = categories,
             sets = setsByExercise[focusedExercise.id].orEmpty(),
-            defaultMeasurement = exercises.firstOrNull { it.id == focusedExercise.exerciseIdSnapshot }?.defaultMeasurement
-                ?: "WEIGHT_REPS",
             workout = workout,
             workoutStartEpochMs = workout.startedAtEpochMs,
             database = database,
@@ -165,14 +196,14 @@ fun ActiveWorkoutScreen(
                             }
                         }
                     }
-                    Copy("${loggedSets.count { it.hasRequiredValues() }} saved sets　·　${workoutExercises.count { it.completedAtEpochMs > 0 }} / ${workoutExercises.size} exercises done")
+                    Copy("${loggedSets.count { it.hasRequiredValues() }} saved sets · ${workoutExercises.count { it.completedAtEpochMs > 0 }} / ${workoutExercises.size} exercises done")
                 }
                 orderedGroups.forEachIndexed { i,group ->
                     val groupItems=workoutExercises.filter { it.muscleGroupIdSnapshot==group.id }
                     item(key="group_${group.id}") {
-                        val targets=categories.filter { it.muscleGroupId==group.id }
-                        val done=targets.sumOf { weeklyCounts[it.id] ?: 0 }
-                        val goal=targets.sumOf { it.weeklyMinimum }
+                        val targets=scopeByGroup[group.id].orEmpty()
+                    val goal=targets.sumOf { it.goal }
+                    val done=if (goal > 0) targets.credit(weeklyCounts) else targets.sumOf { weeklyCounts[it.id] ?: 0 }
                         Column(Modifier.arrival(wait=if (i==1) 40 else 0).padding(top=8.dp)) {
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                 MuscleFigure(group.id,true)
@@ -189,7 +220,7 @@ fun ActiveWorkoutScreen(
                             verticalAlignment=Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(entry.exerciseNameSnapshot,style=typeScale.labelLarge,color=Action)
-                                val label = categories.find { it.id == entry.categoryIdSnapshot }?.displayLabel(categories) ?: entry.categoryNameSnapshot
+                                val label = categories.find { it.id == entry.categoryIdSnapshot }?.displayLabel() ?: entry.categoryNameSnapshot
                                 Small("$label · $saved sets")
                             }
                             if(entry.completedAtEpochMs>0) Text("✓ Done",style=typeScale.labelLarge,color=Action)
@@ -211,12 +242,12 @@ fun ActiveWorkoutScreen(
     if (addForGroup != null) {
         val groupId = addForGroup!!
         var query by rememberSaveable(groupId) { mutableStateOf("") }
-        val options = remember(exercises, categories, groupId, query) {
-            val targets = categories.filter { it.muscleGroupId == groupId }.associateBy { it.id }
+        val options = remember(exercises, scopeByGroup, groupId, query) {
+            val targets = scopeByGroup[groupId].orEmpty().associateBy { it.id }
             val term = query.trim()
             exercises.filter { exercise ->
                 val target = targets[exercise.categoryId]
-                target != null && (exercise.name.contains(term, true) || target.displayLabel(categories).contains(term, true) || target.name.contains(term, true))
+                target != null && (exercise.name.contains(term, true) || target.displayLabel().contains(term, true) || target.name.contains(term, true))
             }.groupBy { it.categoryId }
         }
         Overlay({ addForGroup=null }) { close ->
@@ -231,7 +262,9 @@ fun ActiveWorkoutScreen(
                 categories.filter { it.id in options }.forEach { target ->
                     Column(Modifier.padding(vertical=10.dp)) {
                         val choices = exercises.filter { it.categoryId == target.id }
-                        TargetReadout(target.displayLabel(categories),weeklyCounts[target.id] ?: 0,target.weeklyMinimum,false)
+                        if (target.name != groups.find { it.id == groupId }?.name)
+                            TargetReadout(target.displayLabel(),weeklyCounts[target.id] ?: 0,target.goal,false)
+                        else Small(qty(weeklyCounts[target.id] ?: 0,target.goal))
                         val previous = choices.find { it.id == lastPickedByCategory[target.id] }
                         if (previous != null) Small(
                             if (choices.size == 1) "Picked last time" else "Picked last time · ${previous.name}",
@@ -270,7 +303,6 @@ private fun ExerciseEntryScreen(
     item: WorkoutExercise,
     categories: List<TargetCategory>,
     sets: List<LoggedSet>,
-    defaultMeasurement: String,
     workout: Workout,
     workoutStartEpochMs: Long,
     database: AppDatabase,
@@ -282,7 +314,6 @@ private fun ExerciseEntryScreen(
     var setNotice by remember(item.id) { mutableStateOf("") }
     var adding by remember(item.id) { mutableStateOf(false) }
     var confirmRemove by remember(item.id) { mutableStateOf(false) }
-    var showStats by rememberSaveable(item.id) { mutableStateOf(false) }
     var editingSet by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
     val priorPerformance by remember(item.exerciseIdSnapshot, workoutStartEpochMs) {
         database.dao().observePriorExercisePerformance(item.exerciseIdSnapshot, workoutStartEpochMs)
@@ -291,33 +322,21 @@ private fun ExerciseEntryScreen(
         Top(onBack,"Exercises") { SessionClock(workout,true) }
         LazyColumn(Modifier.weight(1f).arrival(340,1),contentPadding=pagePadding) {
             item {
-                val label = categories.find { it.id == item.categoryIdSnapshot }?.displayLabel(categories) ?: item.categoryNameSnapshot
-                Heading(item.exerciseNameSnapshot, "${item.muscleGroupNameSnapshot} / $label")
-                Panel {
-                    val recent = remember(priorPerformance) {
-                        priorPerformance.takeWhile { it.workoutId == priorPerformance.first().workoutId }
-                    }
-                    SessionStrip(recent)
-                    if(recent.isNotEmpty()) {
-                        Row(Modifier.heightIn(min=48.dp).tap({showStats=!showStats}),verticalAlignment=Alignment.CenterVertically) {
-                            Text(if(showStats) "Hide comparison" else "Compare sessions",style=typeScale.labelLarge,color=Action)
-                            Chevron(showStats)
-                        }
-                        Reveal(showStats) {
-                            Column {
-                                Text("Best · "+bestSets(priorPerformance.map { it.set }).take(3).joinToString(" · ") { it.description() })
-                                priorPerformance.groupBy { it.workoutId }.values.take(3).forEach { session ->
-                                    Copy(dateLabel(session.first().workoutStartedAtEpochMs)+"　"+session.joinToString(", ") { it.set.description() })
-                                }
-                            }
-                        }
-                    }
-                }
+                val label = categories.find { it.id == item.categoryIdSnapshot }?.displayLabel() ?: item.categoryNameSnapshot
+                Heading(item.exerciseNameSnapshot, listOf(item.muscleGroupNameSnapshot,label).distinct().joinToString(" / "))
                 Section("${sets.count { it.completedAtEpochMs>0 && it.hasRequiredValues() }} saved sets")
             }
             itemsIndexed(sets,key={ _,set -> set.id }) { index,set ->
                 if(set.completedAtEpochMs>0 && index!=sets.lastIndex && editingSet!=set.id) {
-                    ActionText("✓　${index+1}　${set.description()}","Edit") { editingSet=set.id }
+                    Row(Modifier.fillMaxWidth().heightIn(min=55.dp).tap({ editingSet=set.id })
+                        .padding(vertical=12.dp), verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Glyph(11)
+                        Text("Set ${index+1}",style=typeScale.labelLarge,color=Action)
+                        Text(set.description(),Modifier.weight(1f),style=typeScale.labelLarge,color=Action)
+                        Small("Edit")
+                    }
+                    Line()
                 } else {
                     Column(Modifier.arrival().padding(top=8.dp,bottom=16.dp)) {
                         SetEditor(index+1,set,repository)
@@ -336,7 +355,7 @@ private fun ExerciseEntryScreen(
                     editingSet = null
                     scope.launch {
                         try {
-                            if (source == null) repository.addSet(item.id, defaultMeasurement)
+                            if (source == null) repository.addSet(item.id)
                             else if (!repository.repeatSet(item.id, source)) {
                                 setNotice = "The set changed. Check the latest values before repeating."
                             }
@@ -352,6 +371,28 @@ private fun ExerciseEntryScreen(
                     }
                 }
                 if(sets.any { !it.hasRequiredValues() }) Small("Fill in each draft to complete this exercise.")
+            }
+            item {
+                Panel {
+                    val sessions = remember(priorPerformance) {
+                        priorPerformance.groupBy { it.workoutId }.values.take(3)
+                    }
+                    val best = remember(priorPerformance) {
+                        bestSets(priorPerformance.map { it.set }).take(3).map { set ->
+                            priorPerformance.first { it.set.id == set.id }
+                        }
+                    }
+                    if (sessions.isEmpty()) SessionStrip(emptyList())
+                    sessions.forEachIndexed { index, session ->
+                        if (index > 0) Spacer(Modifier.height(12.dp))
+                        SessionStrip(session, if (index == 0) "Last session" else "Earlier session")
+                    }
+                    if (best.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("Best", fontWeight = FontWeight.Bold)
+                        SetTiles(best, remember(best) { setPeaks(best) }, bestResults = true)
+                    }
+                }
                 Link("Remove exercise",color=Danger) {
                     if(sets.isEmpty()) scope.launch { repository.removeExercise(item); onBack() }
                     else confirmRemove=true
@@ -391,10 +432,17 @@ fun formatDuration(elapsedMs: Long): String {
 }
 
 @Composable
-private fun SessionStrip(recent: List<PerformanceEntry>) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Last session", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-        recent.firstOrNull()?.let { Small(dateLabel(it.workoutStartedAtEpochMs).substringBefore(" ·")) }
+private fun SessionStrip(recent: List<PerformanceEntry>, title: String = "Last session") {
+    val stamp = recent.firstOrNull()?.let { dateLabel(it.workoutStartedAtEpochMs) }
+    if (compact || largeType || title != "Last session") {
+        Text(title, fontWeight = FontWeight.Bold)
+        if (stamp != null) Small(stamp, Modifier.padding(top = 4.dp))
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+            if (stamp != null) Small(stamp)
+        }
     }
     if (recent.isEmpty()) {
         Copy("No previous sets")
@@ -409,7 +457,7 @@ private fun LoggedSet.outputValue() = ((if (isTimed()) durationSeconds else reps
 internal fun setPeaks(rows:List<PerformanceEntry>): Map<Boolean,Int> =
     rows.groupingBy { it.set.isTimed() }.fold(1) { peak, entry -> maxOf(peak, entry.set.outputValue()) }
 
-@Composable internal fun SetTiles(rows:List<PerformanceEntry>, peaks:Map<Boolean,Int>, timeline:Boolean=false) {
+@Composable internal fun SetTiles(rows:List<PerformanceEntry>, peaks:Map<Boolean,Int>, timeline:Boolean=false, bestResults:Boolean=false) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top=10.dp,bottom=4.dp)) {
         val minWidth = (if(timeline) 98 else 90) * LocalDensity.current.fontScale
         val columns = ((maxWidth.value+6)/(minWidth+6)).toInt()
@@ -426,7 +474,8 @@ internal fun setPeaks(rows:List<PerformanceEntry>): Map<Boolean,Int> =
                             Column(Modifier.weight(1f).background(if(timeline) Color(0xff22272b) else SurfaceTone,
                                 RoundedCornerShape(12.dp)).padding(horizontal=8.dp,vertical=10.dp),
                                 verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                                Text("SET "+(start+index+1).toString().padStart(2,'0'),color=Color(0xffa6bfd3),
+                                Text(if (bestResults) dateLabel(row.workoutStartedAtEpochMs).substringBefore(" ·")
+                                    else "SET "+(start+index+1).toString().padStart(2,'0'),color=Color(0xffa6bfd3),
                                     style=type(11,14,FontWeight.SemiBold,0f,true))
                                 Text(set.description(), style=type(13,18,FontWeight.SemiBold))
                                 Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0xff393f44),CircleShape)) {

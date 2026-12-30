@@ -132,13 +132,13 @@ fun WorkoutDetailScreen(
     val beforeEnd = workout?.startedAtEpochMs ?: 0
     val afterEnd = minOf((workout?.finishedAtEpochMs ?: 0) + 1, week?.endEpochMs ?: 0)
     val beforeCounts by remember(database, week, beforeEnd) {
-        dao.observeWeeklyCategoryCounts(week?.startEpochMs ?: 0, beforeEnd)
+        dao.observeHistoricalCounts(week?.startEpochMs ?: 0, beforeEnd)
     }.collectAsState(initial = emptyList())
     val afterCounts by remember(database, week, afterEnd) {
-        dao.observeWeeklyCategoryCounts(week?.startEpochMs ?: 0, afterEnd)
+        dao.observeHistoricalCounts(week?.startEpochMs ?: 0, afterEnd)
     }.collectAsState(initial = emptyList())
-    val beforeByCategory = beforeCounts.associate { it.categoryId to it.completedSets }
-    val afterByCategory = afterCounts.associate { it.categoryId to it.completedSets }
+    val beforeByGroup = beforeCounts.associate { it.groupId to it.completedSets }
+    val afterByGroup = afterCounts.associate { it.groupId to it.completedSets }
 
     if (editing && workout != null) {
         ActiveWorkoutScreen(
@@ -162,7 +162,7 @@ fun WorkoutDetailScreen(
             item {
                 Heading("Workout summary",sessionRange(current)+if (DemoHistoryRepository.isSample(current.id)) " · Sample" else "")
                 Panel(banner=true) {
-                    Text("${sets.count { it.hasRequiredValues() }} sets　/　${formatDuration(current.elapsedBeforeRunMs)}",
+                    Text("${sets.count { it.hasRequiredValues() }} sets / ${formatDuration(current.elapsedBeforeRunMs)}",
                         Modifier.padding(vertical=6.dp),style=typeScale.headlineMedium)
                 }
                 Actions {
@@ -183,9 +183,8 @@ fun WorkoutDetailScreen(
             }
             itemsIndexed(workoutGroups,key={ _,g -> g.muscleGroupId }) { i,selected ->
                 val group=groups.find { it.id==selected.muscleGroupId } ?: return@itemsIndexed
-                val targets=categories.filter { it.muscleGroupId==group.id }
-                val before=targets.sumOf { beforeByCategory[it.id] ?: 0 }
-                val after=targets.sumOf { afterByCategory[it.id] ?: 0 }
+                val before=beforeByGroup[group.id] ?: 0
+                val after=afterByGroup[group.id] ?: 0
                 val entries=exercises.filter { it.muscleGroupIdSnapshot==group.id }
                 Column(Modifier.arrival(wait=if(i==1)40 else 0).padding(vertical=7.dp)
                     .background(SurfaceTone,RoundedCornerShape(17.dp)).padding(16.dp)) {
@@ -203,7 +202,7 @@ fun WorkoutDetailScreen(
                         Spacer(Modifier.height(12.dp))
                         Line()
                         Text(entry.exerciseNameSnapshot,Modifier.padding(top=14.dp,bottom=8.dp),style=typeScale.titleLarge)
-                        categories.find { it.id == entry.categoryIdSnapshot }?.let { Small(it.displayLabel(categories)) } ?: Small(entry.categoryNameSnapshot)
+                        Small(entry.categoryNameSnapshot)
                         val logged=setsByExercise[entry.id].orEmpty()
                         if(logged.isEmpty()) Copy("No sets")
                         logged.forEachIndexed { j,set ->

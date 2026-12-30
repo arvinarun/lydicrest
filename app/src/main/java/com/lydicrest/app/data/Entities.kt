@@ -28,6 +28,7 @@ data class TargetCategory(
     val isAnchor: Boolean = false,
     val isSkill: Boolean = false,
     val archived: Boolean = false,
+    @ColumnInfo(defaultValue = "1") val enabled: Boolean = true,
 )
 
 @Entity(
@@ -42,6 +43,7 @@ data class Exercise(
     val defaultMeasurement: String = "WEIGHT_REPS",
     val sortOrder: Int = 0,
     val archived: Boolean = false,
+    @ColumnInfo(defaultValue = "-1") val weeklySets: Int = 0,
 )
 
 @Entity(tableName = "workouts")
@@ -67,6 +69,7 @@ data class WorkoutGroup(
     val workoutId: String,
     val muscleGroupId: String,
     val sortOrder: Int,
+    @ColumnInfo(defaultValue = "''") val muscles: String = "",
 )
 
 @Entity(

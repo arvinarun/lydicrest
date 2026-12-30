@@ -59,12 +59,31 @@ class NavigationTest {
     @Test fun homeRetainsExpandedTargetsAcrossTabChanges() {
         scrollTo("Chest")
         tap("Chest")
-        scrollTo("Target 2")
-        scrollTo("Target 3")
+        scrollTo("Upper chest")
+        scrollTo("Overall chest")
         scrollTo("Weighted dips")
         tap("History")
         tap("Home")
         scrollTo("Weighted dips")
+    }
+
+    @Test fun libraryCanPauseAMuscleWithoutLosingItsSets() {
+        tap("Library")
+        val chest = hasText("Chest") and hasStateDescription("Collapsed")
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(chest)
+        ui.onNode(chest).performClick()
+        scrollTo("Upper chest")
+        ui.onAllNodesWithText("4 sets per week · On Home")[0].performScrollTo().performClick()
+        awaitText("4 sets per week · Off Home")
+        val muscle = runBlocking { db.dao().getCategory("chest_upper") }
+        Assert.assertEquals(false, muscle?.enabled)
+        Assert.assertEquals(4, muscle?.weeklyMinimum)
+        tap("Home")
+        scrollTo("Chest")
+        tap("Chest")
+        scrollTo("Weighted dips")
+        ui.onNodeWithText("Upper chest").assertDoesNotExist()
+        ui.onNodeWithText("Incline press").assertDoesNotExist()
     }
 
     @Test fun exerciseRowsOpenHistoryAndEditing() {
@@ -96,7 +115,7 @@ class NavigationTest {
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(dips)
         ui.onNodeWithText("Weighted dips · Edit").assertDoesNotExist()
         ui.onNodeWithText("+ Exercise").assertDoesNotExist()
-        ui.onAllNodesWithText("Edit target")[0].performScrollTo().performClick()
+        ui.onAllNodesWithText("Edit target")[1].performScrollTo().performClick()
         awaitText("Edit weekly target")
         ui.onNodeWithText("+ Exercise").performScrollTo().assertIsDisplayed()
         ui.onNode(dips and hasClickAction() and !hasSetTextAction()).performScrollTo().performClick()
@@ -146,6 +165,9 @@ class NavigationTest {
     @Test fun workoutThroughHistory() {
         tap("Start workout")
         tap("Chest")
+        tap("All muscles")
+        ui.onNodeWithText("Choose a muscle in each region").assertIsNotEnabled()
+        tap("Lower chest")
         tap("Start · 1 selected")
         tap("Pause")
         tap("Resume")
@@ -161,6 +183,7 @@ class NavigationTest {
         awaitText("No matches. Clear search to try again.")
         ui.onNodeWithContentDescription("Clear").performClick()
         awaitText("Weighted dips")
+        ui.onNodeWithText("Incline press").assertDoesNotExist()
         ui.onNode(hasText("Weighted dips") and hasClickAction()).performClick()
         awaitText("Exercises")
         scrollTo("+ Add first set")
@@ -191,6 +214,8 @@ class NavigationTest {
         ui.onNode(repeat).performClick()
         ui.waitUntil(6000) { runBlocking { db.dao().allLoggedSets().size == 2 } }
         Assert.assertTrue(runBlocking { db.dao().allLoggedSets().all { it.reps == 8 && it.weightValue == 15.0 } })
+        scrollTo("Set 1")
+        ui.onNode(hasText("Set 1") and hasText("+15 kg × 8") and hasText("Edit")).assertExists()
         tap("Complete exercise")
         scrollTo("✓ Done")
         tap("Finish workout")

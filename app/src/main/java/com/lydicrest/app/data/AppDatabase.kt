@@ -55,6 +55,14 @@ interface LydicrestDao {
 
     @Insert suspend fun insertCategory(item: TargetCategory)
     @Insert suspend fun insertExercise(item: Exercise)
+    @Query("SELECT EXISTS(SELECT 1 FROM exercises WHERE weeklySets < 0)")
+    suspend fun needsPlanUpgrade(): Boolean
+    @androidx.room.Upsert suspend fun putRegions(items: List<MuscleGroup>)
+    @androidx.room.Upsert suspend fun putMuscles(items: List<TargetCategory>)
+    @androidx.room.Upsert suspend fun putChoices(items: List<Exercise>)
+    @Delete suspend fun removeMerged(items: List<TargetCategory>)
+    @Query("UPDATE target_categories SET weeklyMinimum = (SELECT COALESCE(SUM(weeklySets), 0) FROM exercises WHERE categoryId = :id AND archived = 0) WHERE id = :id")
+    suspend fun refreshMinimum(id: String)
     @Update suspend fun updateCategory(item: TargetCategory)
     @Update suspend fun updateExercise(item: Exercise)
 
@@ -83,8 +91,10 @@ interface LydicrestDao {
     fun reviewWorkouts(start: Long, endMs: Long): Flow<List<Workout>>
 
     @Query("""
-        SELECT s.*, e.exerciseIdSnapshot AS exerciseId, e.muscleGroupIdSnapshot AS groupId
+        SELECT s.*, e.exerciseIdSnapshot AS exerciseId, COALESCE(c.muscleGroupId, e.muscleGroupIdSnapshot) AS groupId
         FROM logged_sets s JOIN workout_exercises e ON e.id = s.workoutExerciseId
+        LEFT JOIN exercises x ON x.id = e.exerciseIdSnapshot
+        LEFT JOIN target_categories c ON c.id = x.categoryId
         WHERE s.completedAtEpochMs > 0 AND s.completedAtEpochMs >= :start AND s.completedAtEpochMs < :endMs
     """)
     fun reviewSets(start: Long, endMs: Long): Flow<List<ReviewRow>>
@@ -137,7 +147,7 @@ interface LydicrestDao {
     @Query("SELECT logged_sets.* FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id WHERE workout_exercises.workoutId = :workoutId ORDER BY workout_exercises.sortOrder, logged_sets.sortOrder")
     fun observeLoggedSets(workoutId: String): Flow<List<LoggedSet>>
 
-    @Query("SELECT workout_exercises.categoryIdSnapshot AS categoryId, workout_exercises.exerciseIdSnapshot AS exerciseId FROM workout_exercises INNER JOIN workouts ON workout_exercises.workoutId = workouts.id WHERE workouts.startedAtEpochMs < :currentWorkoutStartEpochMs ORDER BY workouts.startedAtEpochMs DESC, workout_exercises.sortOrder DESC")
+    @Query("SELECT COALESCE(x.categoryId, workout_exercises.categoryIdSnapshot) AS categoryId, workout_exercises.exerciseIdSnapshot AS exerciseId FROM workout_exercises LEFT JOIN exercises x ON x.id = workout_exercises.exerciseIdSnapshot INNER JOIN workouts ON workout_exercises.workoutId = workouts.id WHERE workouts.startedAtEpochMs < :currentWorkoutStartEpochMs ORDER BY workouts.startedAtEpochMs DESC, workout_exercises.sortOrder DESC")
     fun observePriorChoices(currentWorkoutStartEpochMs: Long): Flow<List<PriorChoice>>
 
     @Query("SELECT logged_sets.*, workout_exercises.exerciseIdSnapshot AS exerciseId, workout_exercises.workoutId AS workoutId, workouts.startedAtEpochMs AS workoutStartedAtEpochMs FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id INNER JOIN workouts ON workout_exercises.workoutId = workouts.id WHERE logged_sets.completedAtEpochMs > 0 AND workouts.startedAtEpochMs < (SELECT startedAtEpochMs FROM workouts WHERE id = :workoutId) AND workout_exercises.exerciseIdSnapshot IN (SELECT exerciseIdSnapshot FROM workout_exercises WHERE workoutId = :workoutId)")
@@ -164,11 +174,20 @@ interface LydicrestDao {
     @Query("SELECT * FROM logged_sets WHERE workoutExerciseId = :workoutExerciseId ORDER BY sortOrder")
     suspend fun getSetsForExercise(workoutExerciseId: String): List<LoggedSet>
 
-    @Query("SELECT workout_exercises.categoryIdSnapshot AS categoryId, COUNT(*) AS completedSets FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id WHERE logged_sets.completedAtEpochMs >= :startEpochMs AND logged_sets.completedAtEpochMs < :endEpochMs GROUP BY workout_exercises.categoryIdSnapshot")
+    @Query("""
+        SELECT COALESCE(x.categoryId, w.categoryIdSnapshot) AS categoryId, COUNT(*) AS completedSets
+        FROM logged_sets s JOIN workout_exercises w ON s.workoutExerciseId = w.id
+        LEFT JOIN exercises x ON x.id = w.exerciseIdSnapshot
+        WHERE s.completedAtEpochMs >= :startEpochMs AND s.completedAtEpochMs < :endEpochMs
+        GROUP BY COALESCE(x.categoryId, w.categoryIdSnapshot)
+    """)
     fun observeWeeklyCategoryCounts(startEpochMs: Long, endEpochMs: Long): Flow<List<WeeklyCategoryCount>>
 
-    @Query("SELECT COUNT(*) FROM workout_groups WHERE workoutId = :workoutId AND muscleGroupId = :groupId")
-    suspend fun selectedGroupCount(workoutId: String, groupId: String): Int
+@Query("SELECT workout_exercises.muscleGroupIdSnapshot AS groupId, COUNT(*) AS completedSets FROM logged_sets INNER JOIN workout_exercises ON logged_sets.workoutExerciseId = workout_exercises.id WHERE logged_sets.completedAtEpochMs >= :startEpochMs AND logged_sets.completedAtEpochMs < :endEpochMs GROUP BY workout_exercises.muscleGroupIdSnapshot")
+    fun observeHistoricalCounts(startEpochMs: Long, endEpochMs: Long): Flow<List<HistoricalGroupCount>>
+
+    @Query("SELECT muscles FROM workout_groups WHERE workoutId = :workoutId AND muscleGroupId = :groupId")
+    suspend fun selectedMuscles(workoutId: String, groupId: String): String?
 
     @Query("SELECT * FROM target_categories WHERE id = :id LIMIT 1")
     suspend fun getCategory(id: String): TargetCategory?
@@ -216,6 +235,7 @@ interface LydicrestDao {
     @Delete suspend fun deleteLoggedSet(item: LoggedSet)
 }
 
+data class HistoricalGroupCount(val groupId: String, val completedSets: Int)
 data class WeeklyCategoryCount(val categoryId: String, val completedSets: Int)
 
 data class PriorChoice(val categoryId: String, val exerciseId: String)
@@ -235,7 +255,7 @@ data class PerformanceEntry(
         Workout::class, WorkoutGroup::class, WorkoutExercise::class,
         LoggedSet::class, BodyweightEntry::class, AppSettings::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -246,12 +266,26 @@ abstract class AppDatabase : RoomDatabase() {
             dao().insertMuscleGroups(SeedCatalog.groups)
             dao().insertCategories(SeedCatalog.categories)
             dao().insertExercises(SeedCatalog.exercises)
+        } else if (dao().needsPlanUpgrade()) {
+            val categories = dao().allCategories()
+            val plan = upgradePlan(dao().allMuscleGroups(), categories, dao().allExercises())
+            dao().putRegions(plan.groups)
+            dao().putMuscles(plan.categories)
+            dao().putChoices(plan.exercises)
+            dao().removeMerged(categories.filter { old -> plan.categories.none { it.id == old.id } })
         }
         if (dao().getSettings() == null) dao().saveSettings(AppSettings())
     }
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
+        internal val migration3To4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE exercises ADD COLUMN weeklySets INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE target_categories ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE workout_groups ADD COLUMN muscles TEXT NOT NULL DEFAULT ''")
+            }
+        }
         private val migration1To2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE workout_exercises ADD COLUMN completedAtEpochMs INTEGER NOT NULL DEFAULT 0")
@@ -269,7 +303,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "lydicrest.db",
-            ).addMigrations(migration1To2, migration2To3).build().also { instance = it }
+            ).addMigrations(migration1To2, migration2To3, migration3To4).build().also { instance = it }
         }
     }
 }

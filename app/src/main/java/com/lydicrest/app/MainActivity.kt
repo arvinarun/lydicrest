@@ -106,8 +106,10 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
         database.dao().observeWeeklyCategoryCounts(week.startEpochMs, week.endEpochMs)
     }.collectAsState(initial = emptyList())
     val counts = remember(weeklyCounts) { weeklyCounts.associate { it.categoryId to it.completedSets } }
-    val weeklyTotal = categories.sumOf { counts[it.id] ?: 0 }
-    val weeklyMinimum = categories.sumOf { it.weeklyMinimum }
+    val planned = remember(categories) { categories.filter { it.goal > 0 } }
+    val activeGroups = remember(groups, planned) { groups.filter { g -> planned.any { it.muscleGroupId == g.id } } }
+    val weeklyTotal = planned.credit(counts)
+    val weeklyMinimum = planned.sumOf { it.weeklyMinimum }
     val repository = remember(database) { WorkoutRepository(database) }
     val homeList = rememberLazyListState()
     var page by rememberSaveable { mutableStateOf(Page.Home) }
@@ -166,9 +168,9 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
                             val content: @Composable () -> Unit = {
                                 Box(Modifier.fillMaxSize().arrival(340,direction)) {
                                     when (screen) {
-                                        Page.Home -> Dashboard(groups,categories,exercises,counts,weeklyTotal,weeklyMinimum,homeList) { page = Page.Select }
-                                        Page.Select -> GroupSelectionScreen(groups,categories,counts,home,{ ids ->
-                                            scope.launch { repository.startWorkout(ids); page = Page.Home }
+                                        Page.Home -> Dashboard(activeGroups,planned,exercises,counts,weeklyTotal,weeklyMinimum,homeList) { page = Page.Select }
+                                        Page.Select -> GroupSelectionScreen(groups,categories,counts,home,{ ids, muscles ->
+                                            scope.launch { repository.startWorkout(ids, muscles); page = Page.Home }
                                         })
                                         Page.History -> WorkoutHistoryScreen(database,home,{ detailId = it; page = Page.Detail })
                                         Page.Detail -> WorkoutDetailScreen(detailId,database,groups,categories,exercises,{ page = Page.History })
@@ -211,6 +213,9 @@ private fun Dashboard(
             }
             Box(Modifier.padding(horizontal = gutter)) { Section("Weekly targets","${groups.size} groups") }
         }
+        if (groups.isEmpty()) item {
+            Box(Modifier.padding(horizontal=gutter, vertical=16.dp)) { Copy("Choose exercises and weekly sets in Library to build your plan.") }
+        }
         itemsIndexed(groups,key={ _,g -> g.id }) { i,group ->
             Column(Modifier.padding(horizontal = gutter).arrival(wait = if (i%2==0) 40 else 0)) {
                 GroupCard(group,targets[group.id].orEmpty(),exerciseNames,counts)
@@ -222,14 +227,15 @@ private fun Dashboard(
 @Composable
 private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exerciseNames: Map<String, List<String>>, weeklyCounts: Map<String, Int>) {
     var expanded by rememberSaveable(group.id) { mutableStateOf(false) }
-    val done = categories.sumOf { weeklyCounts[it.id] ?: 0 }
+    val done = categories.credit(weeklyCounts)
     val goal = categories.sumOf { it.weeklyMinimum }
     GroupHeader(group,done,goal,expanded) { expanded = !expanded }
     Reveal(expanded) {
         Panel {
             categories.forEach { target ->
                 Column(Modifier.padding(vertical=10.dp)) {
-                    TargetReadout(target.displayLabel(categories),weeklyCounts[target.id] ?: 0,target.weeklyMinimum,false)
+                    if (categories.size != 1 || target.name != group.name)
+                        TargetReadout(target.displayLabel(),weeklyCounts[target.id] ?: 0,target.weeklyMinimum,false)
                     exerciseNames[target.id].orEmpty().forEach { Copy(it) }
                 }
             }

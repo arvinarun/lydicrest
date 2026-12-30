@@ -1,7 +1,7 @@
 package com.lydicrest.app.data
 
 /** IDs stay stable across app updates and are never derived from editable display names. */
-object SeedCatalog {
+internal object LegacyCatalog {
     val groups = listOf(
         MuscleGroup("chest", "Chest", 0),
         MuscleGroup("back", "Back", 1),

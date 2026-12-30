@@ -75,6 +75,11 @@ private val monthName=DateTimeFormatter.ofPattern("MMMM yyyy")
     }
     val report=overviewData?.first
     val categories by LocalTabData.current.categories.collectAsState()
+    val muscleSets = remember(overviewData, exercises) {
+        exercises.groupBy { it.categoryId }.mapValues { (_, options) ->
+            options.sumOf { overviewData?.second?.get(it.id)?.last() ?: 0 }
+        }
+    }
     val groupNames=remember(categories,groups) {
         categories.associate { target -> target.id to groups.find { it.id==target.muscleGroupId }?.name.orEmpty() }
     }
@@ -148,6 +153,12 @@ private val monthName=DateTimeFormatter.ofPattern("MMMM yyyy")
                                         Text("${group.name} · $n sets · ${n*100L/report.setCount.coerceAtLeast(1)}%")
                                         ProgressIndicator(n,report.setCount)
                                         Small("Previously ${report.priorGroups[group.id] ?: 0}")
+                                        val breakdown = categories.filter { it.muscleGroupId == group.id &&
+                                            it.name != group.name && (muscleSets[it.id] ?: 0) > 0 }
+                                        if (breakdown.isNotEmpty()) Small(
+                                            breakdown.joinToString("  ·  ") { "${it.name} ${muscleSets[it.id]}" },
+                                            Modifier.padding(top=6.dp), Action
+                                        )
                                     }
                                     Line()
                                 }
@@ -156,7 +167,7 @@ private val monthName=DateTimeFormatter.ofPattern("MMMM yyyy")
                             Section("Improved bests")
                             if(report.gains.isEmpty()) Copy(if(report.comparable>0) "No higher results yet." else "No comparable measurements yet.")
                             report.gains.forEach { gain ->
-                                val label="${names[gain.exerciseId] ?: "Exercise"}　${gain.before.description()} → ${gain.after.description()}"
+                                val label="${names[gain.exerciseId] ?: "Exercise"} · ${gain.before.description()} → ${gain.after.description()}"
                                 if (gain.exerciseId in names) ActionText(label) { select(gain.exerciseId) } else Copy(label)
                             }
                         }
