@@ -7,15 +7,26 @@ import kotlin.math.roundToInt
 
 // Alpine atlasSurface. Keep the original M/L/Q contours and precompute the
 // displacement of every control point so breathing never reparses SVG paths.
-private class Contour(data:String,val gradient: Shader?,val bright:Boolean) {
-    private val ops=data.filter { it in "MLQZ" }
-    private val values=Regex("-?[0-9.]+").findAll(data).map { it.value.toFloat() }.toList().toFloatArray()
-    private val shift=FloatArray(values.size) { i ->
+private val numbers=Regex("-?[0-9.]+")
+// Only the fixed, local Alpine path strings are used as keys.
+private val contoursByPath=mutableMapOf<String,Geometry>()
+private class Geometry(data:String) {
+    val ops=data.filter { it in "MLQZ" }
+    val values=numbers.findAll(data).map { it.value.toFloat() }.toList().toFloatArray()
+    val shift=FloatArray(values.size) { i ->
         val v=(1f-abs(values[i or 1]-60f)/56f).coerceAtLeast(0f)
         v*v*(3-2*v)*(if(i%2==0) .021f*values[i] else -2.4f)
     }
+}
+private class Contour(data:String,val gradient: Shader?,val bright:Boolean) {
+    private val shape=contoursByPath.getOrPut(data) { Geometry(data) }
+    private val ops=shape.ops
+    private val values=shape.values
+    private val shift=shape.shift
     val path=Path()
+    private val fixed=shift.all { it==0f }
     fun pose(t:Float) {
+        if(fixed && !path.isEmpty) return
         path.rewind()
         var i=0
         fun next():Float = values[i]+shift[i++]*t
@@ -88,7 +99,7 @@ internal class AlpineSurface(private val progress:List<Double>,private val focus
         xfermode=PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
     }
     private val bounds=Rect(0,0,360,285)
-    fun draw(c:Canvas,depth:Bitmap,breath:Float) {
+    fun draw(c:Canvas,depth:Bitmap?,breath:Float) {
         c.saveLayer(0f,0f,360f,285f,null)
         views.forEachIndexed { i, parts ->
             c.save()
@@ -126,7 +137,7 @@ internal class AlpineSurface(private val progress:List<Double>,private val focus
             c.drawPath(face[i],pen)
             c.restore()
         }
-        c.drawBitmap(depth,null,bounds,shading)
+        if(depth!=null) c.drawBitmap(depth,null,bounds,shading)
         c.restore()
     }
 }

@@ -30,6 +30,10 @@ import androidx.activity.compose.BackHandler
 import com.lydicrest.app.data.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.*
 import java.time.format.DateTimeFormatter
 
@@ -109,11 +113,6 @@ fun ActiveWorkoutScreen(
         .collectAsState(initial = emptyList())
     val loggedSets by remember(workout.id) { dao.observeLoggedSets(workout.id) }
         .collectAsState(initial = emptyList())
-    val priorChoices by remember(workout.id) { dao.observePriorChoices(workout.startedAtEpochMs) }
-        .collectAsState(initial = emptyList())
-    val lastPickedByCategory = remember(priorChoices) {
-        priorChoices.distinctBy { it.categoryId }.associate { it.categoryId to it.exerciseId }
-    }
     val scope = rememberCoroutineScope()
     var addForGroup by remember { mutableStateOf<String?>(null) }
     var confirmFinish by remember { mutableStateOf(false) }
@@ -136,9 +135,11 @@ fun ActiveWorkoutScreen(
             row.muscleGroupId to all.filter { it.id in ids }.ifEmpty { all }
         }
     }
-    val orderedGroups = workoutGroups.mapNotNull { selected ->
-        groups.firstOrNull { it.id == selected.muscleGroupId }
+    val orderedGroups = remember(groups,workoutGroups) {
+        val byId=groups.associateBy { it.id }
+        workoutGroups.mapNotNull { byId[it.muscleGroupId] }
     }
+    val entriesByGroup=remember(workoutExercises) { workoutExercises.groupBy { it.muscleGroupIdSnapshot } }
 
     val currentList = rememberLazyListState()
     val focusedExercise = workoutExercises.firstOrNull { it.id == selectedExerciseId }
@@ -195,7 +196,7 @@ fun ActiveWorkoutScreen(
                     Copy("${loggedSets.count { it.hasRequiredValues() }} saved sets · ${workoutExercises.count { it.completedAtEpochMs > 0 }} / ${workoutExercises.size} exercises done")
                 }
                 orderedGroups.forEachIndexed { i,group ->
-                    val groupItems=workoutExercises.filter { it.muscleGroupIdSnapshot==group.id }
+                    val groupItems=entriesByGroup[group.id].orEmpty()
                     item(key="group_${group.id}") {
                         val targets=scopeByGroup[group.id].orEmpty()
                     val goal=targets.sumOf { it.goal }
@@ -237,6 +238,11 @@ fun ActiveWorkoutScreen(
     }
     if (addForGroup != null) {
         val groupId = addForGroup!!
+        val lastPickedByCategory by remember(dao,workout.startedAtEpochMs) {
+            dao.observePriorChoices(workout.startedAtEpochMs).map { choices ->
+                choices.distinctBy { it.categoryId }.associate { it.categoryId to it.exerciseId }
+            }.flowOn(Dispatchers.Default)
+        }.collectAsState(initial=emptyMap())
         var query by rememberSaveable(groupId) { mutableStateOf("") }
         val options = remember(exercises, scopeByGroup, groupId, query) {
             val targets = scopeByGroup[groupId].orEmpty().associateBy { it.id }
@@ -310,9 +316,17 @@ private fun ExerciseEntryScreen(
     var adding by remember(item.id) { mutableStateOf(false) }
     var confirmRemove by remember(item.id) { mutableStateOf(false) }
     var editingSet by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
-    val priorPerformance by remember(item.exerciseIdSnapshot, workoutStartEpochMs) {
-        database.dao().observePriorExercisePerformance(item.exerciseIdSnapshot, workoutStartEpochMs)
-    }.collectAsState(initial = emptyList())
+    val previous by remember(database,item.exerciseIdSnapshot,workoutStartEpochMs) {
+        database.dao().observePriorExercisePerformance(item.exerciseIdSnapshot,workoutStartEpochMs)
+            .distinctUntilChanged().map { rows ->
+                val sessions=rows.groupBy { it.workoutId }
+                val last=sessions.values.firstOrNull().orEmpty()
+                val key=last.lastOrNull()?.set?.recordKey()
+                val record=bestSets(rows.map { it.set }).firstOrNull { it.recordKey()==key }
+                val winner=rows.firstOrNull { it.set.id==record?.id }?.workoutId
+                last to sessions[winner].orEmpty()
+            }.flowOn(Dispatchers.Default)
+    }.collectAsState(initial=emptyList<PerformanceEntry>() to emptyList<PerformanceEntry>())
     Column(modifier.fillMaxSize()) {
         Top(onBack,"Exercises") { SessionClock(workout,true) }
         LazyColumn(Modifier.weight(1f).arrival(340,1),contentPadding=pagePadding) {
@@ -369,15 +383,7 @@ private fun ExerciseEntryScreen(
             }
             item {
                 Panel {
-                    val (last, best) = remember(priorPerformance) {
-                        val sessions = priorPerformance.groupBy { it.workoutId }
-                        val last = sessions.values.firstOrNull().orEmpty()
-                        // Compare like-for-like records using the latest set's format and unit.
-                        val key = last.lastOrNull()?.set?.recordKey()
-                        val record = bestSets(priorPerformance.map { it.set }).firstOrNull { it.recordKey() == key }
-                        val winner = priorPerformance.firstOrNull { it.set.id == record?.id }?.workoutId
-                        last to sessions[winner].orEmpty()
-                    }
+                    val (last,best)=previous
                     val shared = last.isNotEmpty() && last === best
                     SessionStrip(last, if (shared) "Last & best session" else "Last session")
                     if (!shared && best.isNotEmpty()) {

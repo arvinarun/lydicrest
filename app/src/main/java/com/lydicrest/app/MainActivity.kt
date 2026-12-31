@@ -108,8 +108,8 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
     val counts = remember(weeklyCounts) { weeklyCounts.associate { it.categoryId to it.completedSets } }
     val planned = remember(categories) { categories.filter { it.goal > 0 } }
     val activeGroups = remember(groups, planned) { groups.filter { g -> planned.any { it.muscleGroupId == g.id } } }
-    val weeklyTotal = planned.credit(counts)
-    val weeklyMinimum = planned.sumOf { it.weeklyMinimum }
+    val weeklyTotal = remember(planned,counts) { planned.credit(counts) }
+    val weeklyMinimum = remember(planned) { planned.sumOf { it.weeklyMinimum } }
     val repository = remember(database) { WorkoutRepository(database) }
     val homeList = rememberLazyListState()
     var page by rememberSaveable { mutableStateOf(Page.Home) }
@@ -138,7 +138,7 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
     val direction = remember(page) { if (page.ordinal < previous.value.ordinal) -1 else 1 }
     SideEffect { previous.value = page }
     MaterialTheme(colorScheme = palette, typography = typeScale, shapes = forms) {
-        CompositionLocalProvider(LocalWriteScope provides (writes ?: scope), LocalTabData provides tabs,
+        CompositionLocalProvider(LocalMapCache provides remember(database) { MapCache() }, LocalWriteScope provides (writes ?: scope), LocalTabData provides tabs,
             LocalDefaultWeightUnit provides defaultWeightUnit, LocalContentColor provides Ink,
             MotionOn provides motionEnabled()) {
             Box(Modifier.fillMaxSize().background(Ground).systemBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {

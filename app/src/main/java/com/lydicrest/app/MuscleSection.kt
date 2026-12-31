@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
@@ -51,7 +50,6 @@ private val highlights = mapOf(
 internal fun MuscleFigure(id: String, small: Boolean = false, active:Boolean=false) {
     val light=animateFloatAsState(if(active) 1.2f else 1f,tween(if(MotionOn.current) 420 else 0,easing=CubicBezierEasing(.42f,0f,.58f,1f)),label="Anatomy")
     Spacer(Modifier.size(if (small) 34.dp else if (compact) 34.dp else 44.dp, if (small) 54.dp else 66.dp).graphicsLayer { colorFilter=if(light.value>1f) brightness(light.value) else null }.drawWithCache {
-        fun path(data: String) = PathParser().parsePathString(data).toPath()
         val outline = path("M32 3 Q39 3 37 11 L36 14 L37 17 L47 20 Q53 21 53 31 L55 38 Q58 41 59 50 L61 55 L59 58 L55 54 L53 49 L47 40 L44 32 L41 43 Q47 56 44 65 L43 71 Q46 78 42 90 L44 96 L37 96 L36 90 L35 73 L32 57")
         val rear = id == "traps" || id == "back" || id == "triceps"
         val detail = path(if (rear) "M32 18 L32 44 M33 23 L44 26 L37 32 M33 51 Q39 55 43 51"

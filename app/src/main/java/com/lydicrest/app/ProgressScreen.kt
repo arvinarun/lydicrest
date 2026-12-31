@@ -34,7 +34,6 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 
@@ -55,29 +54,15 @@ private val monthName=DateTimeFormatter.ofPattern("MMMM yyyy")
         ReviewPeriod(YearMonth.from(today).plusMonths(monthOffset.toLong()), today, zone)
     }
     // Keep the report subscribed while viewing a detail so Back retains its scroll anchor.
-    val overviewData = key(period) {
-        remember(dao, period) {
-            combine(dao.reviewWorkouts(period.priorStart, period.end),
-                dao.reviewSets(period.month.minusMonths(5).atDay(1).atStartOfDay(period.zone).toInstant().toEpochMilli(),period.end)) { sessions, rows ->
-                val counts=mutableMapOf<String,IntArray>()
-                val window=rows.mapNotNull { row ->
-                    val time=row.set.completedAtEpochMs
-                    if(row.set.hasRequiredValues()) {
-                        val date=YearMonth.from(Instant.ofEpochMilli(time).atZone(period.zone))
-                        val i=5-java.time.temporal.ChronoUnit.MONTHS.between(date,period.month).toInt()
-                        if(i in 0..5) counts.getOrPut(row.exerciseId) { IntArray(6) }[i]++
-                    }
-                    if(time>=period.priorStart) ReviewSet(row.exerciseId,row.groupId,row.set) else null
-                }
-                monthlyReview(period,sessions,window) to counts
-            }.flowOn(Dispatchers.Default)
-        }.collectAsState(initial = null).value
-    }
-    val report=overviewData?.first
+    val tabs=LocalTabData.current
+    LaunchedEffect(tabs,period) { tabs.showPeriod(period) }
+    val snapshot by tabs.review.collectAsState()
+    val overviewData=snapshot?.takeIf { it.period==period }
+    val report=overviewData?.report
     val categories by LocalTabData.current.categories.collectAsState()
     val muscleSets = remember(overviewData, exercises) {
         exercises.groupBy { it.categoryId }.mapValues { (_, options) ->
-            options.sumOf { overviewData?.second?.get(it.id)?.last() ?: 0 }
+            options.sumOf { overviewData?.counts?.get(it.id)?.last() ?: 0 }
         }
     }
     val groupNames=remember(categories,groups) {
@@ -183,7 +168,7 @@ private val monthName=DateTimeFormatter.ofPattern("MMMM yyyy")
         items(if(showAll || search.isNotBlank()) choices else choices.take(4), key={ it.id }) { exercise ->
             val count=report?.exerciseCounts?.get(exercise.id) ?: 0
             TrendRow(exercise.name,groupNames[exercise.categoryId].orEmpty(),count,
-                overviewData?.second?.get(exercise.id) ?: emptyVolume) { select(exercise.id) }
+                overviewData?.counts?.get(exercise.id) ?: emptyVolume) { select(exercise.id) }
             Line()
         }
         if(choices.size>4 && search.isBlank()) item { Link(if(showAll) "Show fewer" else "All exercises") { showAll=!showAll } }

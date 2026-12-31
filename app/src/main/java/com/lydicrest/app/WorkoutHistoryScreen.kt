@@ -30,6 +30,10 @@ import androidx.activity.compose.BackHandler
 import com.lydicrest.app.data.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.*
 import java.time.format.DateTimeFormatter
 
@@ -47,8 +51,7 @@ fun WorkoutHistoryScreen(
     val repository = remember(database) { WorkoutRepository(database) }
     val scope = rememberCoroutineScope()
     var deleteId by remember { mutableStateOf<String?>(null) }
-    val totals by LocalTabData.current.totals.collectAsState()
-    val summary=remember(totals) { totals.groupBy { it.workoutId } }
+    val summary by LocalTabData.current.totals.collectAsState()
     LazyColumn(modifier.fillMaxSize(),contentPadding=pagePadding) {
         item {
             Heading(if(embeddedInWorkout) "Previous workouts" else "History","${workouts.size} sessions")
@@ -117,8 +120,10 @@ fun WorkoutDetailScreen(
         .collectAsState(initial = emptyList())
     val sets by remember(workoutId) { dao.observeLoggedSets(workoutId) }
         .collectAsState(initial = emptyList())
-    val performance by remember(database, workoutId) { dao.observeRecordHistory(workoutId) }.collectAsState(initial = emptyList())
-    val priorByExercise = remember(performance) { performance.groupBy { it.exerciseId } }
+    val priorByExercise by remember(database,workoutId) {
+        dao.observeRecordHistory(workoutId).map { records -> records.groupBy { it.exerciseId } }
+            .flowOn(Dispatchers.Default)
+    }.collectAsState(initial=emptyMap())
     val setsByExercise = remember(sets) { sets.groupBy { it.workoutExerciseId } }
     val repository = remember(database) { WorkoutRepository(database) }
     val scope = rememberCoroutineScope()
@@ -126,9 +131,6 @@ fun WorkoutDetailScreen(
     var confirmDelete by remember(workoutId) { mutableStateOf(false) }
     BackHandler(enabled = editing) { editing = false }
     val week = workout?.let { trainingWeek(Instant.ofEpochMilli(it.startedAtEpochMs), ZoneId.systemDefault()) }
-    val weeklyCounts by remember(database, week) {
-        dao.observeWeeklyCategoryCounts(week?.startEpochMs ?: 0, week?.endEpochMs ?: 0)
-    }.collectAsState(initial = emptyList())
     val beforeEnd = workout?.startedAtEpochMs ?: 0
     val afterEnd = minOf((workout?.finishedAtEpochMs ?: 0) + 1, week?.endEpochMs ?: 0)
     val beforeCounts by remember(database, week, beforeEnd) {
@@ -141,6 +143,9 @@ fun WorkoutDetailScreen(
     val afterByGroup = afterCounts.associate { it.groupId to it.completedSets }
 
     if (editing && workout != null) {
+        val weeklyCounts by remember(database,week) {
+            dao.observeWeeklyCategoryCounts(week?.startEpochMs ?: 0,week?.endEpochMs ?: 0)
+        }.collectAsState(initial=emptyList())
         ActiveWorkoutScreen(
             workout = workout!!,
             database = database,
@@ -170,12 +175,12 @@ fun WorkoutDetailScreen(
                     VerticalDivider(color=Rule)
                     Link("Delete workout",Modifier.weight(1f),Danger,enabled=current.finishedAtEpochMs!=null) { confirmDelete=true }
                 }
-                    val records = exercises.groupBy { it.exerciseIdSnapshot }.flatMap { (sourceId, sameExercise) ->
+                    val records = remember(exercises,setsByExercise,priorByExercise) { exercises.groupBy { it.exerciseIdSnapshot }.flatMap { (sourceId, sameExercise) ->
                         val currentSets = sameExercise.flatMap { setsByExercise[it.id].orEmpty() }
                         val priorSets = priorByExercise[sourceId].orEmpty().map { entry -> entry.set }
                         bestSets(currentSets).filter { set -> isPersonalRecord(set, priorSets) }
                             .map { set -> "${sameExercise.first().exerciseNameSnapshot}: ${set.description()}" }
-                    }
+                    } }
                 if(records.isNotEmpty()) Panel {
                     Text("Personal records",fontWeight=FontWeight.Bold)
                     records.forEach { Copy(it) }

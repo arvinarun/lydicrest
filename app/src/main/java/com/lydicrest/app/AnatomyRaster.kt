@@ -275,7 +275,16 @@ private val solids by lazy { buildList<Solid> {
 // A worker owns all scratch buffers. The UI gets the completed pixels and the
 // matching surface IDs together, so a tap always follows the visible muscle.
 internal class AnatomyRaster(progress:List<Double>) {
-    companion object { const val W=720; const val H=570 }
+    companion object {
+        const val W=720
+        const val H=570
+        // The lift has support at y=11..231, plus the six-pixel projection offset.
+        // Leave a guard row on either side for edge lighting and depth hole fills.
+        const val FIRST=15
+        const val END=240
+        const val LEFT=110
+        const val RIGHT=609
+    }
     val pixels=IntArray(W*H)
     val ids=ByteArray(W*H)
     private val depth=FloatArray(W*H)
@@ -284,13 +293,24 @@ internal class AnatomyRaster(progress:List<Double>) {
         if(t<0) doubleArrayOf(47.0,56.0,66.0) else doubleArrayOf(73+95*t,89+122*t,104+136*t)
     }
 
+    private var previousFocus:Int?=null
+    private var previousPose=Double.NaN
+
+    // Only the upper body moves. Preserve stationary depth, IDs and colour between
+    // poses, but always reshade the whole surface for a focus change.
     fun draw(b:Double,focus:Int) {
-        depth.fill(-100f)
-        ids.fill(-1)
-        pixels.fill(0)
+        val full=previousFocus!=focus
+        if(!full && previousPose==b) return
+        val start=if(full) 0 else FIRST
+        val end=if(full) H else END
+        depth.fill(-100f,start*W,end*W)
+        ids.fill(-1,start*W,end*W)
+        pixels.fill(0,start*W,end*W)
         for(part in solids) {
             val rings=part.rings
-            for(row in -5 until rings.size) {
+            val first=max(-5,start-6-part.start)
+            val limit=min(rings.size,end-6-part.start)
+            for(row in first until limit) {
                 val y=part.start+row
                 val chest=max(0.0,1-abs(y-121)/111.0)
                 val lift=b*chest*chest*(3-2*chest)
@@ -320,14 +340,14 @@ internal class AnatomyRaster(progress:List<Double>) {
                 }
             }
         }
-        for(i in W until W*(H-1)) {
+        for(y in max(1,start) until min(H-1,end)) for(i in y*W+LEFT until y*W+RIGHT) {
             if(depth[i]==-100f && depth[i-W]>-100f && depth[i+W]>-100f) {
                 depth[i]=(depth[i-W]+depth[i+W])/2
                 ids[i]=ids[i-W]
                 light[i]=light[i-W]
             }
         }
-        for(y in 2 until H-2) for(i in y*W+110 until y*W+609) {
+        for(y in max(2,start) until min(H-2,end)) for(i in y*W+LEFT until y*W+RIGHT) {
             if(depth[i]==-100f) continue
             val id=ids[i].toInt()
             val rgb=colors[id+1]
@@ -339,6 +359,8 @@ internal class AnatomyRaster(progress:List<Double>) {
             pixels[i]=0xff000000.toInt() or (channel(rgb[0]*k+rim) shl 16) or
                 (channel(rgb[1]*k+rim) shl 8) or channel(rgb[2]*k+rim)
         }
+        previousFocus=focus
+        previousPose=b
     }
     private fun channel(value:Double)=value.roundToInt().coerceIn(0,255)
 }

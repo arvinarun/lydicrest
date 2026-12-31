@@ -68,15 +68,19 @@ internal fun motionEnabled(): Boolean {
 @Composable internal fun Landscape(total: Int, goal: Int, list: LazyListState) {
     val owner = LocalView.current.findViewTreeLifecycleOwner()
     val moving = MotionOn.current
-    val inView by remember(list) { derivedStateOf { list.firstVisibleItemIndex == 0 } }
+    val heightPx=with(LocalDensity.current) { (270*fontScale.coerceAtLeast(1f)).dp.roundToPx() }
+    val inView by remember(list,heightPx) { derivedStateOf {
+        list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < heightPx
+    } }
+    val focused=androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     // Observe time only from draw/layer blocks. The list and text never recompose per frame.
     val time = remember { mutableLongStateOf(0L) }
     val wave = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(inView,moving,owner) {
+    LaunchedEffect(inView,moving,owner,focused) {
         if (!moving) {
             time.longValue = 0
             wave.floatValue = 0f
-        } else if (inView && owner != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        } else if (inView && focused && owner != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var last = withInfiniteAnimationFrameMillis { it }
             var drawn = last
             while (true) {
@@ -242,7 +246,7 @@ private fun routePath(v:Float)=Path().apply {
     val dots=remember { Stroke(1.65f,cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(1.4f,4.6f))) }
     val measure=remember(v) { PathMeasure().apply { setPath(routePath(v),false) } }
     val segment=remember { Path() }
-    Canvas(Modifier.matchParentSize().semantics { contentDescription=qty(total,goal) }) {
+    Canvas(Modifier.matchParentSize().graphicsLayer().semantics { contentDescription=qty(total,goal) }) {
         scale(size.width/400,size.height/270,Offset.Zero) {
             drawPath(line,Color(0xff121f2b),alpha=.32f,style=Stroke(2.5f,join=StrokeJoin.Round))
             drawPath(line,Color(0xffd4e8f6),alpha=.85f,style=dots)
@@ -340,5 +344,3 @@ private fun routePath(v:Float)=Path().apply {
         }
     }
 }
-
-

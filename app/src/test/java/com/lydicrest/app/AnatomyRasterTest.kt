@@ -4,6 +4,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AnatomyRasterTest {
+    @Test fun incrementalPosesMatchColdRenderingAcrossFocusAndPhaseChanges() {
+        val goals=List(10) { if(it==4) -1.0 else it/10.0 }
+        val live=AnatomyRaster(goals)
+        val cold=AnatomyRaster(goals)
+        for(focus in listOf(-1,3,7,-1)) {
+            for(phase in listOf(0.0,0.125,0.5,1.0,0.375,0.375,0.0)) {
+                live.draw(phase,focus)
+                // A change of focus forces the reference to refresh the entire image.
+                cold.draw(phase,9)
+                cold.draw(phase,focus)
+                assertArrayEquals(cold.ids,live.ids)
+                assertArrayEquals(cold.pixels,live.pixels)
+            }
+        }
+    }
     @Test fun matchesMagicPathSurfaceAndLight() {
         val model=AnatomyRaster(List(10) { it/10.0 })
         fun checkFrame(b:Double,focus:Int,hash:Int,channels:Long) {

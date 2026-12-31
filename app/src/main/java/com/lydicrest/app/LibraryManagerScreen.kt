@@ -54,11 +54,17 @@ fun LibraryManagerScreen(
     var exerciseDraft by remember { mutableStateOf<ExerciseDraft?>(null) }
 
     val byTarget = remember(exercises) { exercises.groupBy { it.categoryId } }
-    val visible = categories.filter { target ->
-        (filter == null || filter == target.muscleGroupId) &&
-            (target.displayLabel().contains(search.trim(), true) || target.name.contains(search.trim(), true) || byTarget[target.id].orEmpty().any {
-                it.categoryId == target.id && it.name.contains(search.trim(), true)
-            })
+    val visible = remember(categories,byTarget,filter,search) {
+        val query=search.trim()
+        categories.filter { target ->
+            (filter==null || filter==target.muscleGroupId) && (query.isEmpty() ||
+                target.displayLabel().contains(query,true) ||
+                byTarget[target.id].orEmpty().any { it.name.contains(query,true) })
+        }.groupBy { it.muscleGroupId }
+    }
+    val sections=remember(groups,filter,search,visible) {
+        groups.filter { group -> (filter==null || filter==group.id) &&
+            (search.isBlank() || group.id in visible) }
     }
     LazyColumn(modifier.fillMaxSize(),contentPadding=pagePadding) {
         item {
@@ -77,9 +83,8 @@ fun LibraryManagerScreen(
             }
             if (visible.isEmpty() && search.isNotBlank()) Copy("No matches. Clear the search or change group.")
         }
-        itemsIndexed(groups.filter { group -> (filter==null || group.id==filter) &&
-            (search.isBlank() || visible.any { it.muscleGroupId==group.id }) },key={ _,g -> g.id }) { i,group ->
-            val targets = visible.filter { it.muscleGroupId==group.id }
+        itemsIndexed(sections,key={ _,g -> g.id }) { i,group ->
+            val targets = visible[group.id].orEmpty()
             val reveal = search.isNotBlank() || filter==group.id
             var open by rememberSaveable(group.id,reveal) { mutableStateOf(reveal) }
             val count = targets.sumOf { byTarget[it.id].orEmpty().size }

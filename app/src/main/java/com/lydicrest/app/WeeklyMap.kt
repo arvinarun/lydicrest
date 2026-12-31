@@ -16,7 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
@@ -159,27 +159,29 @@ private fun Body(regions:List<Region?>,focus:Int,selected:Int,modifier:Modifier,
     val motion=MotionOn.current
     val focusedWindow=androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     var visible by remember { mutableStateOf(false) }
-    val image=remember { android.graphics.Bitmap.createBitmap(720,570,android.graphics.Bitmap.Config.ARGB_8888) }
-    val surface=remember { ByteArray(720*570) { -1 } }
-    val frame=remember { mutableFloatStateOf(-1f) }
-    val revision=remember { mutableIntStateOf(0) }
-    val progress=regions.map { if(it==null) -1.0 else it.done.toDouble()/it.goal }
-    val raster=remember(progress) { AnatomyRaster(progress) }
-    LaunchedEffect(visible,focusedWindow,raster,motion,focus,selected) {
+    val progress=remember(regions) { regions.map { if(it==null) -1.0 else it.done.toDouble()/it.goal } }
+    val cache=LocalMapCache.current
+    val frame=remember(progress) { mutableStateOf(cache?.current?.takeIf { it.progress==progress }) }
+    LaunchedEffect(visible,focusedWindow,progress,motion,focus,selected) {
         if (!visible) return@LaunchedEffect
-        do {
-            val now=android.os.SystemClock.uptimeMillis()
-            val breath=if(motion) .5-.5*kotlin.math.cos((now%5500)*2*Math.PI/5500) else 0.0
-            withContext(Dispatchers.Default) { synchronized(raster) { raster.draw(breath,focus) } }
-            image.setPixels(raster.pixels,0,720,0,0,720,570)
-            raster.ids.copyInto(surface)
-            frame.floatValue=breath.toFloat()
-            revision.intValue++
+        // Allocate large buffers off the UI thread. Retain a single pose across Home visits.
+        val buffers=frame.value ?: withContext(Dispatchers.Default) { MapBuffers(progress) }
+        cache?.current=buffers
+        var start=android.os.SystemClock.uptimeMillis()
+        while(true) {
+            val breath=if(motion) .5-.5*kotlin.math.cos((start%5500)*2*Math.PI/5500) else 0.0
+            withContext(Dispatchers.Default) { buffers.calculate(breath,focus) }
+            buffers.publish(breath,focus)
+            frame.value=buffers
             if (!motion || !focusedWindow || selected>=0) break
-            delay((33-(android.os.SystemClock.uptimeMillis()-now)).coerceAtLeast(1))
-        } while(true)
+            // Follow the display clock, skipping missed poses instead of queuing up frames.
+            var next=start
+            while(next-start<32) next=withInfiniteAnimationFrameMillis { it }
+            start=next
+        }
     }
     fun hit(x:Float,y:Float,w:Int):Int {
+        val surface=frame.value?.surface ?: return -1
         val px=(x*720/w).toInt()
         val py=(y*720/w).toInt()
         if(py !in 0..569) return -1
@@ -203,8 +205,8 @@ private fun Body(regions:List<Region?>,focus:Int,selected:Int,modifier:Modifier,
         animateFloatAsState(if(focus>=0 && focus!=it) .36f else 1f,
             tween(if(motion) 200 else 0,easing=CubicBezierEasing(.25f,.1f,.25f,1f)),label="Leader")
     }
-    val atlas=remember(progress,focus) { AlpineSurface(progress,focus) }
-    Canvas(modifier.onGloballyPositioned { visible=!it.boundsInWindow().isEmpty }
+    val atlas=remember(progress,focus) { cache?.surface(progress,focus) ?: AlpineSurface(progress,focus) }
+    Box(modifier.onGloballyPositioned { visible=!it.boundsInWindow().isEmpty }
         .pointerInput(regions) {
             detectTapGestures { pos -> val id=hit(pos.x,pos.y,size.width); if(id>=0) { point(-1); open(id) } }
         }.pointerInput(regions) {
@@ -217,33 +219,84 @@ private fun Body(regions:List<Region?>,focus:Int,selected:Int,modifier:Modifier,
                 }
             }
         }) {
-        val c=drawContext.canvas.nativeCanvas
-        c.save()
-        c.scale(size.width/360f,size.width/360f)
-        revision.intValue
-        atlas.draw(c,image,frame.floatValue.coerceAtLeast(0f))
-        paint.style=android.graphics.Paint.Style.FILL
-        paint.color=0xffa3b5c5.toInt()
-        c.drawText("FRONT",120f,299f,paint)
-        c.drawText("BACK",240f,299f,paint)
-        lines.forEachIndexed { i,line ->
-            if(regions[i]==null) return@forEachIndexed
-            val opacity=(255*alpha[i].value).toInt()
-            paint.style=android.graphics.Paint.Style.STROKE
-            paint.strokeWidth=if(focus==i) 1.5f else .85f
-            paint.color=if(focus==i) -1 else 0xff94b2ca.toInt()
-            paint.alpha=opacity
-            c.drawPath(line,paint)
-            paint.style=android.graphics.Paint.Style.FILL
-            paint.color=0xffe3f4ff.toInt()
-            paint.alpha=opacity
-            c.drawCircle(dotX[i],dotY[i],2.25f,paint)
-            paint.style=android.graphics.Paint.Style.STROKE
-            paint.strokeWidth=.8f
-            paint.color=0xff293742.toInt()
-            paint.alpha=opacity
-            c.drawCircle(dotX[i],dotY[i],2.25f,paint)
+        // Keep static callouts and the background out of the breathing layer.
+        Canvas(Modifier.matchParentSize().graphicsLayer()) {
+            val c=drawContext.canvas.nativeCanvas
+            c.save()
+            c.scale(size.width/360f,size.width/360f)
+            val pose=frame.value
+            atlas.draw(c,pose?.image,pose?.breath ?: 0f)
+            c.restore()
         }
-        c.restore()
+        Canvas(Modifier.matchParentSize().graphicsLayer()) {
+            val c=drawContext.canvas.nativeCanvas
+            c.save()
+            c.scale(size.width/360f,size.width/360f)
+            paint.style=android.graphics.Paint.Style.FILL
+            paint.color=0xffa3b5c5.toInt()
+            c.drawText("FRONT",120f,299f,paint)
+            c.drawText("BACK",240f,299f,paint)
+            lines.forEachIndexed { i,line ->
+                if(regions[i]==null) return@forEachIndexed
+                val opacity=(255*alpha[i].value).toInt()
+                paint.style=android.graphics.Paint.Style.STROKE
+                paint.strokeWidth=if(focus==i) 1.5f else .85f
+                paint.color=if(focus==i) -1 else 0xff94b2ca.toInt()
+                paint.alpha=opacity
+                c.drawPath(line,paint)
+                paint.style=android.graphics.Paint.Style.FILL
+                paint.color=0xffe3f4ff.toInt()
+                paint.alpha=opacity
+                c.drawCircle(dotX[i],dotY[i],2.25f,paint)
+                paint.style=android.graphics.Paint.Style.STROKE
+                paint.strokeWidth=.8f
+                paint.color=0xff293742.toInt()
+                paint.alpha=opacity
+                c.drawCircle(dotX[i],dotY[i],2.25f,paint)
+            }
+            c.restore()
+        }
+    }
+}
+
+internal val LocalMapCache=staticCompositionLocalOf<MapCache?> { null }
+internal class MapCache {
+    var current:MapBuffers?=null
+    private var colors:List<Double>?=null
+    private var normal:AlpineSurface?=null
+
+    fun surface(progress:List<Double>,focus:Int):AlpineSurface {
+        if(focus>=0) return AlpineSurface(progress,focus)
+        if(colors!=progress) {
+            normal=AlpineSurface(progress,-1)
+            colors=progress
+        }
+        return checkNotNull(normal)
+    }
+}
+
+// Only the worker touches the depth buffer. The canvas and hit test read the
+// last published snapshot on the main thread, never a frame in progress.
+internal class MapBuffers(val progress:List<Double>) {
+    private val raster=AnatomyRaster(progress)
+    val image=android.graphics.Bitmap.createBitmap(720,570,android.graphics.Bitmap.Config.ARGB_8888)
+    val surface=ByteArray(720*570) { -1 }
+    var breath by mutableStateOf(0f,neverEqualPolicy())
+        private set
+    private var lastFocus:Int?=null
+
+    @Synchronized fun calculate(pose:Double,focus:Int) = raster.draw(pose,focus)
+
+    fun publish(pose:Double,focus:Int) {
+        val full=lastFocus!=focus
+        val width=AnatomyRaster.W
+        val top=if(full) 0 else AnatomyRaster.FIRST
+        val end=if(full) AnatomyRaster.H else AnatomyRaster.END
+        val left=if(full) 0 else AnatomyRaster.LEFT
+        val right=if(full) width else AnatomyRaster.RIGHT
+        image.setPixels(raster.pixels,top*width+left,width,left,top,right-left,end-top)
+        raster.ids.copyInto(surface,top*width,top*width,end*width)
+        lastFocus=focus
+        breath=pose.toFloat()
     }
 }

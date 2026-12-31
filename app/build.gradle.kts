@@ -47,7 +47,8 @@ android {
             if (stableSigningConfigured) signingConfig = signingConfigs.getByName("stable")
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (stableSigningConfigured) signingConfig = signingConfigs.getByName("stable")
         }
     }
@@ -82,4 +83,3 @@ dependencies {
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
-
