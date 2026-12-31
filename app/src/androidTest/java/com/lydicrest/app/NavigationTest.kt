@@ -61,8 +61,8 @@ class NavigationTest {
         ui.onNodeWithContentDescription("Chest, 0%, 0 of 12 weekly sets").performClick()
         awaitText("0 of 12 sets · 0% this week")
         ui.onNodeWithText("Upper chest").assertExists()
-        tap("Close")
-        ui.waitUntil(6000) { ui.onAllNodesWithText("Close").fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithContentDescription("Close").performClick()
+        ui.waitUntil(6000) { ui.onAllNodesWithContentDescription("Close").fetchSemanticsNodes().isEmpty() }
         ui.onNodeWithText("Map").assertIsSelected()
     }
 

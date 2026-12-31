@@ -235,16 +235,11 @@ private fun GroupCard(group: MuscleGroup, categories: List<TargetCategory>, exer
     val goal = categories.sumOf { it.weeklyMinimum }
     GroupHeader(group,done,goal,expanded) { expanded = !expanded }
     Reveal(expanded) {
-        Panel {
+        MuscleDeck {
             categories.forEach { target ->
-                Column(Modifier.padding(vertical=10.dp)) {
-                    if (categories.size != 1 || target.name != group.name)
-                        TargetReadout(target.displayLabel(),weeklyCounts[target.id] ?: 0,target.weeklyMinimum,false)
-                    exerciseNames[target.id].orEmpty().forEach { Copy(it) }
-                }
+                MuscleSummary(target,weeklyCounts[target.id] ?: 0,exerciseNames[target.id].orEmpty())
             }
         }
     }
     Line()
 }
-

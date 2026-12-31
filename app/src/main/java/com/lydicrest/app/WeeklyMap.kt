@@ -77,19 +77,12 @@ internal fun WeeklyMap(groups: List<MuscleGroup>, targets: Map<String,List<Targe
     if (region!=null) Overlay(dismiss={ selected=-1 }) { close ->
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(region.group.name,Modifier.weight(1f),style=typeScale.headlineMedium)
-            Link("Close",action=close)
+            GlyphButton(12,"Close",action=close)
         }
         Small("${region.done} of ${region.goal} sets · ${region.percent}% this week")
         region.targets.forEach { muscle ->
-            Spacer(Modifier.height(15.dp))
-            Line()
-            Spacer(Modifier.height(15.dp))
-            TargetReadout(muscle.displayLabel(),counts[muscle.id] ?: 0,muscle.weeklyMinimum,false)
-            names[muscle.id].orEmpty().forEach { name ->
-                Spacer(Modifier.height(9.dp))
-                Text(name,style=type(15,22),color=Color(0xffbdcad5))
-            }
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(12.dp))
+            MuscleSummary(muscle, counts[muscle.id] ?: 0, names[muscle.id].orEmpty())
         }
     }
 }
@@ -126,7 +119,7 @@ private fun Anatomy(regions: List<Region?>, selected: Int, open: (Int)->Unit) {
                 onDispose { if (hover==i) hover=-1 }
             }
             Column(Modifier.align(if(right) Alignment.TopEnd else Alignment.TopStart)
-                .offset(y=unit*(54*(i%5))).fillMaxWidth(.18f).fillMaxHeight(.1745f)
+                .offset(y=unit*(54*labelRows[i])).fillMaxWidth(.18f).fillMaxHeight(.1745f)
                 .semantics { contentDescription="${region.group.name}, ${region.percent}%, ${region.done} of ${region.goal} weekly sets" }
                 .clickable(source,null,role=androidx.compose.ui.semantics.Role.Button) { open(i) }
                 .padding(start=if(right) 0.dp else unit*3.6f,end=if(right) unit*3.6f else 0.dp,top=unit*3.6f),
@@ -145,14 +138,21 @@ private fun Anatomy(regions: List<Region?>, selected: Int, open: (Int)->Unit) {
 }
 
 
+private val labelRows=intArrayOf(0,1,2,3,4,0,1,4,2,3)
 private val leaders=listOf(
-    "M2 44H87L114 43","M2 98H59L78 76L106 65","M2 152H52L64 113L89 81",
-    "M2 206H65L83 152L115 100","M2 260H68L98 193L108 166","M358 44H295L250 50",
-    "M358 98H301L283 62L268 60","M358 152H307L290 94L279 78L257 76",
-    "M358 206H300L290 140L273 86","M358 260H295L286 172L282 112"
-)
-private val dotX=floatArrayOf(114f,106f,89f,115f,108f,250f,268f,257f,273f,282f)
-private val dotY=floatArrayOf(43f,65f,81f,100f,166f,50f,60f,76f,86f,112f)
+    "M3 43H114",
+    "M3 97H58L85 65H106",
+    "M3 151H49L68 102L89 81",
+    "M3 205H61L84 156L115 100",
+    "M3 259H68L108 166",
+    "M357 43H284L250 50",
+    "M357 97H296L278 60H268",
+    "M357 259H291L272 163L251 100",
+    "M357 151H311L287 86H273",
+    "M357 205H302L298 151L292 119L282 112",
+  )
+private val dotX=floatArrayOf(114f,106f,89f,115f,108f,250f,268f,251f,273f,282f)
+private val dotY=floatArrayOf(43f,65f,81f,100f,166f,50f,60f,100f,86f,112f)
 
 @Composable
 private fun Body(regions:List<Region?>,focus:Int,selected:Int,modifier:Modifier,point:(Int)->Unit,open:(Int)->Unit) {
@@ -161,7 +161,8 @@ private fun Body(regions:List<Region?>,focus:Int,selected:Int,modifier:Modifier,
     var visible by remember { mutableStateOf(false) }
     val image=remember { android.graphics.Bitmap.createBitmap(720,570,android.graphics.Bitmap.Config.ARGB_8888) }
     val surface=remember { ByteArray(720*570) { -1 } }
-    val frame=remember { mutableIntStateOf(0) }
+    val frame=remember { mutableFloatStateOf(-1f) }
+    val revision=remember { mutableIntStateOf(0) }
     val progress=regions.map { if(it==null) -1.0 else it.done.toDouble()/it.goal }
     val raster=remember(progress) { AnatomyRaster(progress) }
     LaunchedEffect(visible,focusedWindow,raster,motion,focus,selected) {
@@ -172,7 +173,8 @@ private fun Body(regions:List<Region?>,focus:Int,selected:Int,modifier:Modifier,
             withContext(Dispatchers.Default) { synchronized(raster) { raster.draw(breath,focus) } }
             image.setPixels(raster.pixels,0,720,0,0,720,570)
             raster.ids.copyInto(surface)
-            frame.intValue++
+            frame.floatValue=breath.toFloat()
+            revision.intValue++
             if (!motion || !focusedWindow || selected>=0) break
             delay((33-(android.os.SystemClock.uptimeMillis()-now)).coerceAtLeast(1))
         } while(true)
@@ -201,8 +203,7 @@ private fun Body(regions:List<Region?>,focus:Int,selected:Int,modifier:Modifier,
         animateFloatAsState(if(focus>=0 && focus!=it) .36f else 1f,
             tween(if(motion) 200 else 0,easing=CubicBezierEasing(.25f,.1f,.25f,1f)),label="Leader")
     }
-    val dest=remember { android.graphics.Rect(0,0,360,285) }
-    val filter=remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
+    val atlas=remember(progress,focus) { AlpineSurface(progress,focus) }
     Canvas(modifier.onGloballyPositioned { visible=!it.boundsInWindow().isEmpty }
         .pointerInput(regions) {
             detectTapGestures { pos -> val id=hit(pos.x,pos.y,size.width); if(id>=0) { point(-1); open(id) } }
@@ -219,7 +220,8 @@ private fun Body(regions:List<Region?>,focus:Int,selected:Int,modifier:Modifier,
         val c=drawContext.canvas.nativeCanvas
         c.save()
         c.scale(size.width/360f,size.width/360f)
-        if(frame.intValue>0) c.drawBitmap(image,null,dest,filter)
+        revision.intValue
+        atlas.draw(c,image,frame.floatValue.coerceAtLeast(0f))
         paint.style=android.graphics.Paint.Style.FILL
         paint.color=0xffa3b5c5.toInt()
         c.drawText("FRONT",120f,299f,paint)

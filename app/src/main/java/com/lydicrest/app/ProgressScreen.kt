@@ -192,7 +192,7 @@ private val monthName=DateTimeFormatter.ofPattern("MMMM yyyy")
 @Composable private fun MonthPanel(report:MonthlyReview,period:ReviewPeriod) {
     val shape=RoundedCornerShape(17.dp)
     val series=List(period.days) { report.setsByDay[it+1] ?: 0 }
-    val peak=series.maxOrNull()?.coerceAtLeast(1) ?: 1
+
     Column(Modifier.fillMaxWidth().padding(top=8.dp,bottom=16.dp).arrival(390)
         .clip(shape).highGradient(125,0f to Wash,.58f to SurfaceTone,1f to Wash)
         .border(1.dp,Color(0x1fc4d6e4),shape).padding(19.dp,18.dp,19.dp,14.dp)) {
@@ -203,25 +203,7 @@ private val monthName=DateTimeFormatter.ofPattern("MMMM yyyy")
             Total("Workouts",report.sessions,"${report.days.size} ${if (report.days.size == 1) "day" else "days"}",Sage)
             Total("Minutes",(report.timeMs/60000).toInt(),average,Plum)
         }
-        val anim=remember { Animatable(0f) }
-        val duration=520+8*(series.size-1)
-        LaunchedEffect(series) { anim.snapTo(0f); anim.animateTo(1f,tween(duration,easing=LinearEasing)) }
-        Canvas(Modifier.padding(top=12.dp).fillMaxWidth().height(36.dp).semantics {
-            contentDescription="Daily sets: "+series.joinToString()
-        }) {
-            val gap=4.dp.toPx()
-            val width=(size.width-gap*(series.size-1))/series.size
-            series.forEachIndexed { i,n ->
-                val f=glide.transform(((anim.value*duration-8*i)/520).coerceIn(0f,1f))
-                val height=(if(n==0) 3f else 5f+31f*n/peak)*density*(.05f+.95f*f)
-                drawRoundRect(if(n==0) Color(0x35ffffff) else Blue,Offset(i*(width+gap),size.height-height),
-                    Size(width,height),CornerRadius(3.dp.toPx()))
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top=5.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-            Text("Daily sets",style=type(11,16),color=Muted)
-            Text(if(period.days==1) "Day 1" else "Days 1–${period.days}",style=type(11,16),color=Muted)
-        }
+        key(period.month) { DailyPeak(series) }
     }
 }
 @Composable private fun Total(label:String,value:Int,detail:String,tint:Color) {
@@ -308,9 +290,7 @@ private val emptyVolume=IntArray(6)
     val hover by source.collectIsHoveredAsState()
     val motion=MotionOn.current
     val offset=animateFloatAsState(if(hover) 3f else 0f,tween(if(motion) 320 else 0,easing=glide),label="Trend hover")
-    val growth=remember(motion) { Animatable(if(motion) .05f else 1f) }
-    LaunchedEffect(growth) { if(motion) growth.animateTo(1f,tween(420,easing=glide)) }
-    val peak=volume.max().coerceAtLeast(1)
+
     Row(Modifier.fillMaxWidth().heightIn(min=76.dp).tap(open,source=source).padding(2.dp,12.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(compact) 9.dp else 15.dp)) {
         Column(Modifier.weight(1f).graphicsLayer { translationX=offset.value*density },
@@ -319,15 +299,7 @@ private val emptyVolume=IntArray(6)
             val label=when(count) { 0->"All time";1->"1 set";else->"$count sets" }
             Text(if(group.isEmpty()) label else "$group · $label",color=Muted,style=type(13,18))
         }
-        Canvas(Modifier.size(56.dp,32.dp).semantics {
-            contentDescription="Monthly sets, oldest first: "+volume.joinToString()
-        }.graphicsLayer { scaleY=growth.value;transformOrigin=TransformOrigin(.5f,1f) }) {
-            volume.forEachIndexed { i,n ->
-                val h=(if(n==0) 3f else maxOf(5f,30f*n/peak))*density
-                val tone=when { n==0->Color(0xff424c55);i==5->Color(0xffc4e3f8);else->Color(0xff758c9f) }
-                drawRoundRect(tone,Offset(i*10f*density,size.height-h),Size(6.dp.toPx(),h),CornerRadius(4.dp.toPx()))
-            }
-        }
+        MonthlySparkline(volume)
         Glyph(5,modifier=rowShift(source))
     }
 }
@@ -379,5 +351,3 @@ private val emptyVolume=IntArray(6)
         SetTiles(rows,peaks,timeline=true)
     }
 }
-
-

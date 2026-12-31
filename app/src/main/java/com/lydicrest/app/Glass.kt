@@ -40,7 +40,7 @@ private val paths = listOf(
   "M3 11 12 3l9 8v10h-6v-7H9v7H3Z",
   "M4 20v-6m7 6V4m7 16V9",
   "M3 12a9 9 0 1 0 3-6L3 9m0-6v6h6m3-1v5l3 2",
-  "M4 4v16M9 4v16m5-15 6 14",
+  "M12 6Q8 3 2 4V19Q8 18 12 21ZM12 6Q16 3 22 4V19Q16 18 12 21Z",
   "M4 7h8m4 0h4M4 17h3m4 0h9M16 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   "M4 12h16m-7-7 7 7-7 7",
   "M20 12H4m7 7-7-7 7-7",
@@ -124,11 +124,19 @@ private val paths = listOf(
 private val switchEase = CubicBezierEasing(.42f,0f,.58f,1f)
 private val traceEase = CubicBezierEasing(0f,0f,.58f,1f)
 private val rewindEase = CubicBezierEasing(.45f,0f,.16f,1f)
-private val shelveEase = CubicBezierEasing(.38f,0f,.25f,1f)
+private val leafEase=CubicBezierEasing(.38f,0f,.21f,1f)
+private val leafTimes=floatArrayOf(0f,.24f,.5f,.8f,1f)
+private val leaves=listOf(
+    floatArrayOf(17f,3f,22f,4f,22f,19f,17f,18f,0f),
+    floatArrayOf(16f,1f,20f,2f,19f,17f,15f,17f,.7f),
+    floatArrayOf(13f,2f,13f,1f,11f,16f,11f,17f,1f),
+    floatArrayOf(9f,1f,5f,2f,4f,17f,9f,17f,.6f),
+    floatArrayOf(7f,3f,2f,4f,2f,19f,7f,18f,0f)
+)
 
 @Composable private fun DockGlyph(index:Int, tint:Color, selected:Boolean) {
     val animate=selected && MotionOn.current
-    val duration=when(index) { 0->520; 1->610; 2->620; else->560 }
+    val duration=when(index) { 0->520; 1->610; 2->620; else->700 }
     val clock=remember(index,animate) { Animatable(if(animate) 0f else duration.toFloat()) }
     LaunchedEffect(clock) {
         if(animate) clock.animateTo(duration.toFloat(),tween(duration,easing=LinearEasing))
@@ -165,14 +173,23 @@ private val shelveEase = CubicBezierEasing(.38f,0f,.25f,1f)
                     drawPath(path("M12 8v5l3 2"),tint,style=stroke)
                 }
                 else -> {
-                    val t=ms/560f
-                    val angle=if(t<.68f) 22f-39f*shelveEase.transform(t/.68f)
-                        else -17f+17f*shelveEase.transform((t-.68f)/.32f)
-                    drawPath(path("M4 4v16M9 4v16"),tint,style=stroke)
-                    rotate(angle,Offset(20f,19f)) { drawPath(path("M14 5l6 14"),tint,style=stroke) }
+                    drawPath(paths[3],tint,style=stroke)
+                    if(animate && ms<700f) {
+                        val t=ms/700f
+                        val i=leafTimes.indexOfFirst { it>t }-1
+                        val f=leafEase.transform((t-leafTimes[i])/(leafTimes[i+1]-leafTimes[i]))
+                        fun at(k:Int)=leaves[i][k]*(1-f)+leaves[i+1][k]*f
+                        segment.reset()
+                        segment.moveTo(12f,6f)
+                        segment.quadraticTo(at(0),at(1),at(2),at(3))
+                        segment.lineTo(at(4),at(5))
+                        segment.quadraticTo(at(6),at(7),12f,21f)
+                        segment.close()
+                        drawPath(segment,tint,alpha=at(8))
+                        drawPath(segment,tint,alpha=at(8),style=Stroke(1f))
+                    }
                 }
             }
         }
     }
 }
-

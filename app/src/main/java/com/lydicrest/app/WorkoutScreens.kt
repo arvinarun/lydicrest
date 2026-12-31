@@ -60,9 +60,10 @@ fun GroupSelectionScreen(
                         excluded = ArrayList(excluded - targets.map { it.id }.toSet())
                     }
                     Reveal(group.id in selected && targets.size > 1) {
-                        Panel {
+                        MuscleDeck {
                             targets.forEach { muscle ->
-                                Flag(muscle.name, muscle.id !in excluded) {
+                                val detail=if(muscle.goal>0) "${weeklyCounts[muscle.id] ?: 0} / ${muscle.goal} sets" else "Optional"
+                                MuscleCheck(muscle.name, muscle.id !in excluded,detail) {
                                     excluded = ArrayList(if (muscle.id in excluded) excluded-muscle.id else excluded+muscle.id)
                                 }
                             }
@@ -253,27 +254,26 @@ fun ActiveWorkoutScreen(
             }
             Field("Exercise or target",query,search=true) { query=it }
             if (options.isEmpty()) Copy(if(query.isBlank()) "Add exercises in Library." else "No matches. Clear search to try again.")
-            else Panel {
+            else MuscleDeck {
                 categories.filter { it.id in options }.forEach { target ->
-                    Column(Modifier.padding(vertical=10.dp)) {
-                        val choices = exercises.filter { it.categoryId == target.id }
-                        if (target.name != groups.find { it.id == groupId }?.name)
-                            TargetReadout(target.displayLabel(),weeklyCounts[target.id] ?: 0,target.goal,false)
-                        else Small(qty(weeklyCounts[target.id] ?: 0,target.goal))
-                        val previous = choices.find { it.id == lastPickedByCategory[target.id] }
-                        if (previous != null) Small(
-                            if (choices.size == 1) "Picked last time" else "Picked last time · ${previous.name}",
-                            Modifier.padding(top=5.dp), Action)
-                        options[target.id].orEmpty().forEach { exercise ->
+                    MuscleCard {
+                        MuscleProgress(target,weeklyCounts[target.id] ?: 0)
+                        options[target.id].orEmpty().forEachIndexed { index,exercise ->
+                            if(index>0) Line()
                             val interaction=remember { MutableInteractionSource() }
-                            Row(Modifier.fillMaxWidth().heightIn(min=55.dp).tap({
+                            Row(Modifier.fillMaxWidth().heightIn(min=52.dp).tap({
                                 addForGroup=null
                                 scope.launch { selectedExerciseId=repository.addExercise(workout.id,exercise.id) }
-                            },source=interaction).padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Text(exercise.name,Modifier.weight(1f),color=Action,style=typeScale.labelLarge)
-                                Glyph(13,modifier=rowShift(interaction))
+                            },source=interaction).padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f).padding(end=10.dp)) {
+                                    Text(exercise.name,color=Color(0xffdae8f4),style=type(15,21,FontWeight.SemiBold))
+                                    if(exercise.id==lastPickedByCategory[target.id]) Text("Picked last time",
+                                        Modifier.padding(top=4.dp),style=type(12,17,FontWeight.Medium),color=Color(0xffabc5d8))
+                                }
+                                Box(Modifier.size(32.dp).background(Color(0xff354654),CircleShape),contentAlignment=Alignment.Center) {
+                                    Glyph(13,Color(0xffcce2f4),rowShift(interaction).size(20.dp))
+                                }
                             }
-                            Line()
                         }
                     }
                 }
@@ -481,4 +481,3 @@ internal fun setPeaks(rows:List<PerformanceEntry>): Map<Boolean,Int> =
         }
     }
 }
-

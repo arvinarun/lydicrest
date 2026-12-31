@@ -84,24 +84,27 @@ fun LibraryManagerScreen(
             var open by rememberSaveable(group.id,reveal) { mutableStateOf(reveal) }
             val count = targets.sumOf { byTarget[it.id].orEmpty().size }
             Column(Modifier.arrival(wait=if(i%2==0)40 else 0)) {
-                GroupHeader(group,0,0,open,library="$count exercises · ${targets.size} muscles") { open=!open }
+                GroupHeader(group,0,0,open,library="$count exercises · ${targets.size} ${if(targets.size==1) "muscle" else "muscles"}") { open=!open }
                 Reveal(open) {
-                    Panel {
+                    MuscleDeck {
                         targets.forEach { target ->
-                            Column(Modifier.padding(vertical=10.dp)) {
-                                Row(verticalAlignment=Alignment.CenterVertically) {
-                                    Text(target.displayLabel(), Modifier.weight(1f),fontWeight=FontWeight.Bold)
-                                    Link("Edit target") { categoryDraft=CategoryDraft(target,group.id) }
+                            MuscleCard {
+                                MuscleTitle(target.displayLabel()) {
+                                    Text("Edit target",Modifier.heightIn(min=36.dp).tap({ categoryDraft=CategoryDraft(target,group.id) },
+                                        radius=11,fill=Color(0xff394754)).padding(12.dp,9.dp),
+                                        style=type(13,18,FontWeight.SemiBold),color=Color(0xffdbebf7))
                                 }
                                 val minimum = target.weeklyMinimum
-                                Flag(if (minimum > 0) "$minimum sets per week" else "Set weekly minimum", target.goal > 0) {
+                                MuscleCheck(if (minimum == 1) "1 set per week" else if (minimum > 0) "$minimum sets per week" else "Set weekly minimum", target.goal > 0) {
                                     if (minimum > 0) scope.launch { repository.setEnabled(target.id, !target.enabled) }
                                     else exerciseDraft = ExerciseDraft(byTarget[target.id]?.firstOrNull(), target.id, activate = true)
                                 }
+                                Line()
                                 byTarget[target.id].orEmpty().forEach { exercise ->
-                                    Row(Modifier.fillMaxWidth().padding(vertical=9.dp), verticalAlignment=Alignment.CenterVertically) {
-                                        Text(exercise.name, Modifier.weight(1f).padding(end=12.dp), color=Action)
-                                        Small(if (exercise.weeklySets == 0) "Alternative" else "${exercise.weeklySets} sets")
+                                    Row(Modifier.fillMaxWidth().padding(top=9.dp,bottom=5.dp),verticalAlignment=Alignment.CenterVertically) {
+                                        Text(exercise.name,Modifier.weight(1f).padding(end=10.dp),style=type(14,20),color=Color(0xffe2eaf0))
+                                        if(exercise.weeklySets==0) Text("Alternative",style=type(12,17),color=Color(0xffa5b0b9))
+                                        else Text("${exercise.weeklySets} sets",style=type(12,17,FontWeight.SemiBold),color=Color(0xffc5def0))
                                     }
                                 }
                             }
