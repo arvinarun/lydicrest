@@ -198,6 +198,7 @@ private fun Dashboard(
     groups: List<MuscleGroup>, categories: List<TargetCategory>, exercises: List<Exercise>,
     counts: Map<String, Int>, total: Int, goal: Int, list: LazyListState, start: () -> Unit,
 ) {
+    var listMode by rememberSaveable { mutableStateOf(false) }
     val targets = remember(categories) { categories.groupBy { it.muscleGroupId } }
     val exerciseNames = remember(exercises) {
         exercises.groupBy { it.categoryId }.mapValues { (_, items) -> items.map { it.name } }
@@ -211,12 +212,15 @@ private fun Dashboard(
                     Begin(start)
                 }
             }
-            Box(Modifier.padding(horizontal = gutter)) { Section("Weekly targets","${groups.size} groups") }
+            Box(Modifier.padding(horizontal = gutter)) { WeeklyHeading(listMode) { listMode = it } }
         }
         if (groups.isEmpty()) item {
             Box(Modifier.padding(horizontal=gutter, vertical=16.dp)) { Copy("Choose exercises and weekly sets in Library to build your plan.") }
         }
-        itemsIndexed(groups,key={ _,g -> g.id }) { i,group ->
+        if (groups.isNotEmpty() && !listMode) item(key="weekly-map") {
+            WeeklyMap(groups,targets,exerciseNames,counts)
+        }
+        if (listMode) itemsIndexed(groups,key={ _,g -> g.id }) { i,group ->
             Column(Modifier.padding(horizontal = gutter).arrival(wait = if (i%2==0) 40 else 0)) {
                 GroupCard(group,targets[group.id].orEmpty(),exerciseNames,counts)
             }

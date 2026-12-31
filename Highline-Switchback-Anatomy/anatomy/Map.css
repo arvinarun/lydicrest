@@ -1,0 +1,16 @@
+.high .anatomy{position:relative;container-type:inline-size;background:radial-gradient(ellipse at 50% 38%,#42648425,transparent 69%);margin:4px -4px 0}
+.high .anatomy svg{display:block;width:100%;height:auto;max-width:none}
+.high .callout{font:600 3.38cqw/1.15 system-ui;color:#cad7e3;position:absolute;left:0;min-height:0;width:22%;height:14%;padding:0 0 0 1%;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;letter-spacing:-.02em;white-space:nowrap}
+.high .callout.right{right:0;left:auto;align-items:flex-end;padding:0 1% 0 0}
+.high .callout b{font:600 5.35cqw/1 system-ui;color:#eef7ff;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.high .callout em{color:#a6c1d6;font:500 3.4cqw/1 system-ui;margin-left:1px}
+.high .callout:hover b{color:#a6d6ff}
+.high .mapmode{display:flex;border:1px solid #394149;border-radius:12px;padding:3px;background:#1e2226}
+.high .mapmode button{color:#b9c7d1;font-size:13px;min-height:30px;border-radius:9px;padding:0 13px;transition:background .2s}
+.high .mapmode button[aria-pressed=true]{background:#40576b;color:#edf5fb}
+.high .mapfoot{text-align:center;font-size:12px;display:block;color:#a3b5c5;padding-top:8px}
+.high .mapdetails .target{margin:15px 0 20px}
+.high .mapdetails .target p{margin:9px 0}
+.high .mapdetails .bar{margin:9px 0}
+.high .mapdetails h2{margin:6px 0}
+@media(max-width:360px){.high .maptitle h2{font-size:19px}.high .mapmode button{padding:0 9px}}

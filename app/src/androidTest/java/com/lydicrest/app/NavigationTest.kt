@@ -56,7 +56,18 @@ class NavigationTest {
         ui.onNodeWithText("Sample tools · Debug").assertDoesNotExist()
     }
 
+    @Test fun homeMapOpensWeeklyMuscleBreakdown() {
+        scrollTo("Chest")
+        ui.onNodeWithContentDescription("Chest, 0%, 0 of 12 weekly sets").performClick()
+        awaitText("0 of 12 sets · 0% this week")
+        ui.onNodeWithText("Upper chest").assertExists()
+        tap("Close")
+        ui.waitUntil(6000) { ui.onAllNodesWithText("Close").fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithText("Map").assertIsSelected()
+    }
+
     @Test fun homeRetainsExpandedTargetsAcrossTabChanges() {
+        tap("List")
         scrollTo("Chest")
         tap("Chest")
         scrollTo("Upper chest")
@@ -79,6 +90,7 @@ class NavigationTest {
         Assert.assertEquals(false, muscle?.enabled)
         Assert.assertEquals(4, muscle?.weeklyMinimum)
         tap("Home")
+        tap("List")
         scrollTo("Chest")
         tap("Chest")
         scrollTo("Weighted dips")
@@ -98,6 +110,7 @@ class NavigationTest {
         ui.onNodeWithText("Save").performScrollTo().performClick()
         ui.waitUntil(6000) { runBlocking { db.dao().getCategory("serratus")?.weeklyMinimum == 3 } }
         tap("Home")
+        tap("List")
         scrollTo("Chest")
         tap("Chest")
         scrollTo("Serratus anterior")
