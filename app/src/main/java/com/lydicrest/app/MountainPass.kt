@@ -9,8 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import kotlin.math.cos
-import kotlin.math.sin
 
 internal data class Tread(val at: Offset, val width: Float)
 private fun tread(x: Float, y: Float, width: Float) = Tread(Offset(x, y), width)
@@ -69,15 +67,13 @@ internal fun climbed(fraction: Float): List<Tread> {
     return switchbackRoute.take(i) + Tread(a.at + (b.at-a.at)*t, a.width + (b.width-a.width)*t)
 }
 
-// Offset both edges along the local normal, retaining the irregular rock texture at high altitude.
+// Use the same smooth taper for the shadow, tread, edge lighting and progress reveal.
 private fun strip(points: List<Tread>, low: Float, high: Float) = Path().apply {
     fun edge(i: Int, factor: Float) {
         val (p, width) = points[i]
         val delta = points[minOf(i+1, points.lastIndex)].at - points[maxOf(i-1, 0)].at
-        val roughness = ((p.x-112)/47).coerceIn(0f, 1f)
-        val h = width * (factor + roughness * (.034*sin(i*1.41+factor) + .025*cos(i*.8))).toFloat()
         val normal = Offset(-delta.y, delta.x) / delta.getDistance().coerceAtLeast(.0001f)
-        val q = p + normal*h
+        val q = p + normal * (width * factor)
         if (i == 0 && factor == low) moveTo(q.x, q.y) else lineTo(q.x, q.y)
     }
     for (i in points.indices) edge(i, low)
@@ -130,6 +126,10 @@ private class PassGeometry {
             tree(194f, 157f, 0.28f, Color(0xff17232d))
             tree(201f, 161f, 0.2f, Color(0xff17232d))
             translate(0f, 1.4f) { drawPath(geometry.shadow, Color(0xff0f1822), alpha = .64f) }
+            // Keep the rock faces behind the continuous tread, including unlit turns.
+            geometry.rocks.forEach { (rock, color) -> drawPath(rock, color, alpha = .84f) }
+            drawPath(path("M50 207L68 200 91 203 77 203 71 206Z M102 200L127 193 142 194 117 201Z M145 184L155 179 167 180 153 181Z M174 177L189 173 213 174 186 180Z M240 160L248 155 261 154 249 159Z M280 137L287 133 294 132Z"), Color(0xff22313d), alpha = 1f)
+            drawPath(path("M50 207L68 200 76 201 66 202Z M126 194L137 191 142 194Z M175 177L187 172 193 173Z M239 160L248 155 254 155Z"), Color(0xff617a8c), alpha = 0.67f)
             drawPath(geometry.surface, gravel)
         }
     }
@@ -138,9 +138,6 @@ private class PassGeometry {
         scale(size.width/400, size.height/270, Offset.Zero) {
             drawPath(geometry.light, Color(0xffd9efff), alpha = .32f)
             drawPath(geometry.shade, Color(0xff1c3346), alpha = .32f)
-            geometry.rocks.forEach { (rock, color) -> drawPath(rock, color, alpha = .84f) }
-            drawPath(path("M50 207L68 200 91 203 77 203 71 206Z M102 200L127 193 142 194 117 201Z M145 184L155 179 167 180 153 181Z M174 177L189 173 213 174 186 180Z M240 160L248 155 261 154 249 159Z M280 137L287 133 294 132Z"), Color(0xff22313d), alpha = 1f)
-            drawPath(path("M50 207L68 200 76 201 66 202Z M126 194L137 191 142 194Z M175 177L187 172 193 173Z M239 160L248 155 254 155Z"), Color(0xff617a8c), alpha = 0.67f)
             val flag = path("M322 80V58l15 4-15 5")
             drawPath(flag, Color(0xffbde3fa))
             drawPath(flag, Color(0xffeef8ff), style = Stroke(1.2f))
