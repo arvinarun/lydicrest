@@ -142,6 +142,9 @@ internal fun motionEnabled(): Boolean {
             }.padding(horizontal=side,vertical=vertical),i)
         }
         Ridge(Modifier.matchParentSize(),4)
+        val steps = remember(total, goal) { climbed(if (goal > 0) total.toFloat()/goal else 0f) }
+        MountainPass(steps)
+        Ridge(Modifier.matchParentSize(),5)
         Column(Modifier.padding(horizontal = gutter, vertical = 4.dp)) {
             Text("Lydicrest",style = type(32,36,FontWeight.Bold,-1.7f), color = Action)
             Spacer(Modifier.height(25.dp))
@@ -156,7 +159,7 @@ internal fun motionEnabled(): Boolean {
                     style=type(if(compact) 14 else 16,21,FontWeight.Medium).copy(shadow=shade))
             }
         }
-        Ascent(total,goal)
+        Ascent(total,goal,steps.last().at)
     }
 }
 
@@ -193,94 +196,38 @@ internal fun motionEnabled(): Boolean {
     }
 }
 
-private val stops = listOf(Offset(33f,200f),Offset(103f,193f),Offset(167f,171f),
-    Offset(231f,158f),Offset(283f,134f),Offset(322f,79f))
-
-// Each leg owns exactly 20% of the goal, irrespective of its physical length.
-internal val switchbackRoute = buildList<Offset> {
-    val bends=listOf(
-        listOf(55 to 200,68 to 190,85 to 193),
-        listOf(128 to 194,145 to 176,155 to 177),
-        listOf(191 to 173,205 to 166,222 to 155),
-        listOf(246 to 155,238 to 149,263 to 145,275 to 139),
-        listOf(300 to 120,295 to 119,308 to 114,315 to 99))
-    add(stops.first())
-    bends.forEachIndexed { i,via ->
-        val leg=listOf(stops[i])+via.map { Offset(it.first.toFloat(),it.second.toFloat()) }+stops[i+1]
-        val lengths=leg.zipWithNext { a,b -> (b-a).getDistance() }
-        val length=lengths.sum()
-        for(j in 1 until 60) {
-            var distance=length*j/60
-            var h=0
-            while(h<lengths.lastIndex && distance>lengths[h]) distance-=lengths[h++]
-            add(leg[h]+(leg[h+1]-leg[h])*(distance/lengths[h]))
-        }
-        add(stops[i+1])
-    }
-}
-
-internal fun waypoint(fraction:Float): Offset {
-    val u=300*fraction.coerceIn(0f,1f)
-    val k=u.toInt()
-    val p=switchbackRoute[k]
-    return p+(switchbackRoute[minOf(k+1,300)]-p)*(u-k)
-}
-
-private fun routePath(v:Float)=Path().apply {
-    moveTo(33f,200f)
-    for(i in 1..(300*v).toInt()) {
-        val p=switchbackRoute[i]
-        lineTo(p.x,p.y)
-    }
-    val p=waypoint(v)
-    lineTo(p.x,p.y)
-}
-
-@Composable private fun BoxScope.Ascent(total: Int,goal: Int) {
-    val v=if(goal>0) (total.toFloat()/goal).coerceIn(0f,1f) else 0f
-    val pin=waypoint(v)
-    val motion=MotionOn.current
-    val progress=remember(v,motion) { Animatable(if(motion) 0f else 1f) }
-    LaunchedEffect(progress) { if(motion) progress.animateTo(1f,tween(800,easing=glide)) }
-    val line=remember { routePath(1f) }
-    val dots=remember { Stroke(1.65f,cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(1.4f,4.6f))) }
-    val measure=remember(v) { PathMeasure().apply { setPath(routePath(v),false) } }
-    val segment=remember { Path() }
-    Canvas(Modifier.matchParentSize().graphicsLayer().semantics { contentDescription=qty(total,goal) }) {
-        scale(size.width/400,size.height/270,Offset.Zero) {
-            drawPath(line,Color(0xff121f2b),alpha=.32f,style=Stroke(2.5f,join=StrokeJoin.Round))
-            drawPath(line,Color(0xffd4e8f6),alpha=.85f,style=dots)
-            stops.forEachIndexed { i,p ->
-                drawCircle(if(i<=5*v) Trail else Wash,2.65f,p)
-                drawCircle(Trail,2.65f,p,style=Stroke(1.15f))
-            }
-            val flag=path("M322 78V58l15 4-15 5")
-            drawPath(flag,Color(0xffbde3fa))
-            drawPath(flag,Color.White,style=Stroke(1.3f))
-            segment.reset()
-            measure.getSegment(0f,measure.length*progress.value,segment,true)
-            drawPath(segment,Trail,style=Stroke(2.8f,cap=StrokeCap.Round))
-        }
-    }
-    BoxWithConstraints(Modifier.matchParentSize()) {
+@Composable private fun BoxScope.Ascent(total: Int, goal: Int, pin: Offset) {
+    val summit = pin.y < 116f
+    val base = pin.y > 209f
+    BoxWithConstraints(Modifier.matchParentSize().semantics { contentDescription=qty(total,goal) }) {
         val x=maxWidth*(pin.x/400)
         val y=maxHeight*(pin.y/270)
         Canvas(Modifier.absoluteOffset(x-25.dp,y-25.dp).size(50.dp)) {
             drawCircle(Brush.radialGradient(listOf(Color(0xaaa1cfff),Color.Transparent)))
-            drawCircle(Color(0x24bfe4ff),13.5.dp.toPx())
-            drawCircle(Color(0xffbadff1),9.5.dp.toPx())
-            drawCircle(Color(0xff172933),7.5.dp.toPx())
+            drawCircle(Color(0x22bfe4ff),11.5.dp.toPx())
+            drawCircle(Color(0xffbadff1),8.dp.toPx())
+            drawCircle(Color(0xff172933),6.5.dp.toPx())
             drawCircle(Color(0xfff5fcff),4.5.dp.toPx())
         }
-        Spacer(Modifier.absoluteOffset(x-.75.dp,y+9.dp).size(1.5.dp,9.dp)
+        if (!base && !summit) Spacer(Modifier.absoluteOffset(x-.75.dp,y+5.5.dp).size(1.5.dp,9.dp)
             .background(Brush.verticalGradient(listOf(Color(0xffc3e8ff),Color(0x77b7dbed)))))
         Row(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
-            .absoluteOffset(x,y+19.dp).graphicsLayer {
-                translationX=(-size.width/2).coerceAtLeast(-x.toPx()+2.dp.toPx())
+            .absoluteOffset(x, y + when {
+                summit -> (-15.5).dp
+                base -> 2.5.dp
+                else -> 15.5.dp
+            }).graphicsLayer {
+                val shift = when {
+                    summit -> 12.5.dp.toPx()
+                    base -> 13.5.dp.toPx()
+                    else -> -size.width / 2
+                }
+                translationX = shift.coerceAtMost((maxWidth-x-2.dp).toPx()-size.width)
+                    .coerceAtLeast(-x.toPx()+2.dp.toPx())
             }, horizontalArrangement=Arrangement.spacedBy(1.dp)) {
             val shade=with(LocalDensity.current) { Shadow(Color(0xff0b1118),Offset(0f,1.dp.toPx()),5.dp.toPx()) }
             Text(if(goal>0) "${100L*total/goal}" else "—",Modifier.alignByBaseline(),
-                color=Color(0xfff1faff), style=type(18,20,FontWeight.Bold,-.6f).copy(shadow=shade))
+                color=Color(0xfff1faff), style=type(if (summit) 16 else 18,20,FontWeight.Bold,-.6f).copy(shadow=shade))
             if(goal>0) Text("%",Modifier.alignByBaseline(),color=Color(0xffcce0f1),
                 style=type(12,12,FontWeight.SemiBold).copy(shadow=shade))
         }

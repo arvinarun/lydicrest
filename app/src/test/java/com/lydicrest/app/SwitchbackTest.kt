@@ -7,18 +7,28 @@ import java.time.*
 
 class SwitchbackTest {
     @Test fun markerAndTrailShareEverySampleAndClampToSummit() {
-        val stops=listOf(33 to 200,103 to 193,167 to 171,231 to 158,283 to 134,322 to 79)
-        assertEquals(301,switchbackRoute.size)
-        for ((i,stop) in stops.withIndex()) {
-            val point=waypoint(i/5f)
-            assertEquals(stop.first.toFloat(),point.x,.001f)
-            assertEquals(stop.second.toFloat(),point.y,.001f)
+        assertEquals(481, switchbackRoute.size)
+        fun checkPin(sets: Int, x: Float, y: Float) {
+            val point = climbed(sets / 118f).last().at
+            assertEquals(x, point.x, .001f)
+            assertEquals(y, point.y, .001f)
         }
-        switchbackRoute.forEachIndexed { i,p ->
-            assertTrue((p-waypoint(i/300f)).getDistance()<.001f)
+        // Reference coordinates from the handoff's five preview states.
+        checkPin(0, 28.00000f, 221.00000f)
+        checkPin(8, 59.63291f, 214.21802f)
+        checkPin(47, 152.58131f, 187.71162f)
+        checkPin(92, 275.26279f, 139.59102f)
+        checkPin(118, 322.00000f, 79.00000f)
+        assertEquals(switchbackRoute, climbed(1.59f))
+        assertEquals(listOf(switchbackRoute.first()), climbed(-1f))
+        val lengths = switchbackRoute.zipWithNext { a, b -> (b.at - a.at).getDistance().toDouble() }
+        var distance = 0.0
+        val total = lengths.sum()
+        lengths.forEachIndexed { i, length ->
+            distance += length
+            val tip = climbed((distance / total).toFloat()).last()
+            assertTrue((tip.at - switchbackRoute[i+1].at).getDistance() < .001f)
         }
-        assertEquals(waypoint(1f),waypoint(1.59f))
-        assertEquals(waypoint(0f),waypoint(-1f))
     }
 
     @Test fun timelinePreservesSessionStartUnitsAndIndependentScales() {
