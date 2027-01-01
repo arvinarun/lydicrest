@@ -184,5 +184,28 @@ class DataIntegrityTest {
             file.delete()
         }
     }
-}
 
+    @Test fun activeTargetsAndSavedFormatsFollowTheLibrary() = runBlocking {
+        val repo = WorkoutRepository(db)
+        val dao = db.dao()
+        val session = repo.startWorkout(listOf("chest"))
+        Assert.assertNull(repo.addExercise(session, "serratus_0"))
+        LibraryRepository(db).setEnabled("chest_upper", false)
+        Assert.assertNull(repo.addExercise(session, "chest_upper_0"))
+        LibraryRepository(db).setEnabled("chest_upper", true)
+        val entry = requireNotNull(repo.addExercise(session, "chest_upper_1"))
+        repo.addSet(entry)
+        val draft = dao.getSetsForExercise(entry).single()
+        repo.changeSetType(draft.id, "PIN_REPS")
+        repo.updateSetMachine(draft.id, "Pin", "7")
+        repo.updateSetReps(draft.id, 9)
+        repo.finishWorkout(session)
+        val next = repo.startWorkout(listOf("chest"))
+        val nextEntry = requireNotNull(repo.addExercise(next, "chest_upper_1"))
+        repo.addSet(nextEntry)
+        val set = dao.getSetsForExercise(nextEntry).single()
+        Assert.assertEquals("PIN_REPS", set.measurementType)
+        Assert.assertNull(set.machineValue)
+        Assert.assertNull(set.reps)
+    }
+}

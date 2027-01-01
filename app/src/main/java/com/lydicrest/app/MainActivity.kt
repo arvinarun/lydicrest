@@ -125,7 +125,10 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
         return
     }
     val settings = { page = Page.Settings }
-    BackHandler(activeWorkout == null && page != Page.Home) {
+    var tuckedAway by rememberSaveable { mutableStateOf<String?>(null) }
+    val inWorkout = activeWorkout != null && tuckedAway != activeWorkout.id
+    val returnToWorkout = { tuckedAway = null; page = Page.Home }
+    BackHandler(!inWorkout && page != Page.Home) {
         page = when(page) {
             Page.Detail -> Page.History
             Page.Weight, Page.Backup -> Page.Settings
@@ -133,7 +136,7 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
         }
     }
     var progressDetail by rememberSaveable { mutableStateOf<String?>(null) }
-    val isRoot = activeWorkout == null && page in Page.tabs && !(page == Page.Progress && progressDetail != null)
+    val isRoot = !inWorkout && page in Page.tabs && !(page == Page.Progress && progressDetail != null)
     val previous = remember { mutableStateOf(page) }
     val direction = remember(page) { if (page.ordinal < previous.value.ordinal) -1 else 1 }
     SideEffect { previous.value = page }
@@ -154,22 +157,31 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
                     if (isRoot) Top(date = clockNow, settings = if (page==Page.Home) settings else null)
                     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                         val session = activeWorkout
-                        if (session != null) {
-                            ActiveWorkoutScreen(session,database,repository,groups,categories,exercises,counts,
-                                onFinished = { id ->
-                                    scope.launch {
-                                        repository.finishWorkout(id)
-                                        detailId = id
-                                        page = Page.Detail
-                                    }
-                                })
+                        if (session != null && inWorkout) {
+                            state.SaveableStateProvider("session-${session.id}") {
+                                ActiveWorkoutScreen(session,database,repository,groups,categories,exercises,counts,
+                                    onBrowse = { destination ->
+                                        tuckedAway = session.id
+                                        page = destination
+                                    },
+                                    onFinished = { id ->
+                                        scope.launch {
+                                            repository.finishWorkout(id)
+                                            state.removeState("session-$id")
+                                            detailId = id
+                                            page = Page.Detail
+                                        }
+                                    })
+                            }
                         } else {
                             val screen = page
                             val content: @Composable () -> Unit = {
                                 Box(Modifier.fillMaxSize().arrival(340,direction)) {
                                     when (screen) {
-                                        Page.Home -> Dashboard(activeGroups,planned,exercises,counts,weeklyTotal,weeklyMinimum,homeList) { page = Page.Select }
-                                        Page.Select -> GroupSelectionScreen(groups,categories,counts,home,{ ids, muscles ->
+                                        Page.Home -> Dashboard(activeGroups,planned,exercises,counts,weeklyTotal,weeklyMinimum,homeList,session != null) {
+                                            if (session != null) returnToWorkout() else page = Page.Select
+                                        }
+                                        Page.Select -> GroupSelectionScreen(activeGroups,planned,counts,home,{ ids, muscles ->
                                             scope.launch { repository.startWorkout(ids, muscles); page = Page.Home }
                                         })
                                         Page.History -> WorkoutHistoryScreen(database,home,{ detailId = it; page = Page.Detail })
@@ -186,6 +198,19 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
                             else key(screen) { content() }
                         }
                     }
+                    val homeActionOffscreen by remember(homeList) {
+                        derivedStateOf { homeList.firstVisibleItemIndex > 0 }
+                    }
+                    if (isRoot && activeWorkout != null && (page != Page.Home || homeActionOffscreen)) {
+                        Row(Modifier.fillMaxWidth().background(Wash).tap(returnToWorkout)
+                            .heightIn(min=52.dp).padding(horizontal=gutter),
+                            verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Text("Return to workout", Modifier.weight(1f), style=typeScale.labelLarge, color=Action)
+                            SessionClock(activeWorkout,true)
+                            Glyph(5)
+                        }
+                    }
                     if (isRoot) Rail(Page.tabs.map { it.title },Page.tabs.indexOf(page),dock=true) { page = Page.tabs[it] }
                 }
             }
@@ -196,7 +221,7 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
 @Composable
 private fun Dashboard(
     groups: List<MuscleGroup>, categories: List<TargetCategory>, exercises: List<Exercise>,
-    counts: Map<String, Int>, total: Int, goal: Int, list: LazyListState, start: () -> Unit,
+    counts: Map<String, Int>, total: Int, goal: Int, list: LazyListState, ongoing: Boolean, start: () -> Unit,
 ) {
     var listMode by rememberSaveable { mutableStateOf(false) }
     val targets = remember(categories) { categories.groupBy { it.muscleGroupId } }
@@ -209,7 +234,7 @@ private fun Dashboard(
                 Landscape(total,goal,list)
                 Column {
                     Spacer(Modifier.height((270*LocalDensity.current.fontScale.coerceAtLeast(1f)-17).dp))
-                    Begin(start)
+                    Begin(start, ongoing)
                 }
             }
             Box(Modifier.padding(horizontal = gutter)) { WeeklyHeading(listMode) { listMode = it } }

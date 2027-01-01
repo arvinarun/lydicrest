@@ -79,17 +79,19 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
         key(set.completedAtEpochMs > 0) {
             Row(Modifier.weight(1f).arrival(250).semantics(mergeDescendants=true) { liveRegion=LiveRegionMode.Polite },
                 horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text("Set $number",fontWeight=FontWeight.Bold)
+                Text("Set $number",style=type(17,23,FontWeight.Bold),color=Ink)
                 if (set.completedAtEpochMs>0) {
                     Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Glyph(11,Ink,Modifier.size(17.dp))
-                        Text("Saved",fontWeight=FontWeight.Bold)
+                        Glyph(11,Action,Modifier.size(17.dp))
+                        Text("Saved",style=typeScale.labelLarge,color=Action)
                     }
-                } else Text("Draft",fontWeight=FontWeight.Bold)
+                } else Small("Draft")
             }
         }
         GlyphButton(8,"Remove set $number") { pending="remove" }
     }
+    Line()
+    Spacer(Modifier.height(8.dp))
     Selector(measurementTypes.map { it.second },measurementTypes.indexOfFirst { it.first==type }) {
         val code=measurementTypes[it].first
         if (type!=code) {
@@ -145,7 +147,7 @@ fun SetEditor(number: Int, set: LoggedSet, repository: WorkoutRepository) {
             }
         }
     }
-    if (largeType || (!weighted && !pin)) {
+    if (compact || largeType || (!weighted && !pin)) {
         load(Modifier.fillMaxWidth())
         amount(Modifier.fillMaxWidth())
     } else Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(10.dp)) {

@@ -63,9 +63,10 @@ class WorkoutRepository(private val database: AppDatabase) {
     }
 
     suspend fun addExercise(workoutId: String, exerciseId: String): String? = database.withTransaction {
-        dao.getWorkout(workoutId) ?: return@withTransaction null
+        val workout = dao.getWorkout(workoutId) ?: return@withTransaction null
         val exercise = dao.getExercise(exerciseId) ?: return@withTransaction null
         val category = dao.getCategory(exercise.categoryId) ?: return@withTransaction null
+        if (workout.finishedAtEpochMs == null && (category.goal == 0 || exercise.archived)) return@withTransaction null
         val group = dao.getMuscleGroup(category.muscleGroupId) ?: return@withTransaction null
         val selection = dao.selectedMuscles(workoutId, group.id) ?: return@withTransaction null
         if (selection.isNotEmpty()) {
@@ -103,7 +104,8 @@ class WorkoutRepository(private val database: AppDatabase) {
 
     suspend fun addSet(workoutExerciseId: String, type: String? = null) = database.withTransaction {
         val parent = dao.getWorkoutExercise(workoutExerciseId) ?: return@withTransaction
-        if (dao.getWorkout(parent.workoutId) == null) return@withTransaction
+        val workout = dao.getWorkout(parent.workoutId) ?: return@withTransaction
+        if (type != null && workout.finishedAtEpochMs == null) rememberFormat(parent.exerciseIdSnapshot, type)
         dao.insertLoggedSet(LoggedSet(
             id = UUID.randomUUID().toString(),
             workoutExerciseId = workoutExerciseId,
@@ -170,7 +172,8 @@ class WorkoutRepository(private val database: AppDatabase) {
         val workout = dao.getWorkout(parent.workoutId) ?: return@withTransaction
         val changed = change(original)
         // Historical corrections must not change the default for future training.
-        if (workout.finishedAtEpochMs == null && changed.measurementType != original.measurementType) {
+        val firstSave = original.completedAtEpochMs == 0L && changed.hasRequiredValues()
+        if (workout.finishedAtEpochMs == null && (firstSave || changed.measurementType != original.measurementType)) {
             rememberFormat(parent.exerciseIdSnapshot, changed.measurementType)
         }
         val completedAt = completedAtAfterEdit(original, changed, workout, System.currentTimeMillis())

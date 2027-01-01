@@ -234,7 +234,7 @@ internal fun motionEnabled(): Boolean {
     }
 }
 
-@Composable internal fun Begin(start: () -> Unit) {
+@Composable internal fun Begin(start: () -> Unit, ongoing: Boolean = false) {
     var fired by remember { mutableStateOf(false) }
     val motion = MotionOn.current
     val source = remember { MutableInteractionSource() }
@@ -276,7 +276,7 @@ internal fun motionEnabled(): Boolean {
                     drawPath(path("M2 12h28M5 7v10m5-14v18M22 3v18m5-14v10"),Trail,style=Stroke(2.5f,cap=StrokeCap.Round))
                 }
             }
-            Text("Start workout",Modifier.weight(1f),style = type(17,23,FontWeight.SemiBold))
+            Text(if (ongoing) "Return to workout" else "Start workout",Modifier.weight(1f),style = type(17,23,FontWeight.SemiBold))
             Canvas(Modifier.size(44.dp,20.dp).graphicsLayer {
                 val f = phase.value
                 translationX = (if (f<.3f) -5*easeIn.transform(f/.3f) else -5+73*easeIn.transform((f-.3f)/.7f))*density
