@@ -14,6 +14,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
@@ -79,6 +83,27 @@ internal class ChallengeBook(val db:AppDatabase,val scope:CoroutineScope, observ
     return today
 }
 
+@Composable private fun Checkpoint(fraction:Float, done:Boolean, first:Boolean, last:Boolean) {
+    val progress=androidx.compose.animation.core.animateFloatAsState(fraction.coerceIn(0f,1f),
+        androidx.compose.animation.core.tween(if(MotionOn.current) 360 else 0,easing=glide),label="Goal")
+    Box(Modifier.width(32.dp).fillMaxHeight(),contentAlignment=Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r=13.dp.toPx()
+            val gap=Offset(0f,r+4.dp.toPx())
+            if(!first) drawLine(Slate,Offset(center.x,0f),center-gap,1.dp.toPx())
+            if(!last) drawLine(Slate,center+gap,Offset(center.x,size.height),1.dp.toPx())
+            drawCircle(Slate,r,style=Stroke(2.dp.toPx()))
+            if(done) drawCircle(WeeklyFill,r)
+            else {
+                drawArc(WeeklyFill,-90f,360*progress.value,false,center-Offset(r,r),
+                    androidx.compose.ui.geometry.Size(2*r,2*r),style=Stroke(2.dp.toPx(),cap=StrokeCap.Round))
+                drawCircle(Blue,2.dp.toPx())
+            }
+        }
+        if(done) Glyph(11,SurfaceTone,Modifier.size(18.dp))
+    }
+}
+
 @Composable internal fun DailyChecklist() {
     val book=LocalChallenges.current ?: return
     val plans by book.plans.collectAsState()
@@ -91,39 +116,47 @@ internal class ChallengeBook(val db:AppDatabase,val scope:CoroutineScope, observ
             c.stats(today).on(today)?.let { c to it }
         } }
     }
-    Column(Modifier.padding(horizontal=gutter)) {
-        Row(Modifier.fillMaxWidth().tap({ folded=!folded }),verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Section("Daily challenges") }
-            Small("${rows.count { it.second.done }} / ${rows.size}",Modifier.padding(end=8.dp))
-            Chevron(!folded)
-        }
-        Reveal(!folded) {
-            Column {
-                if(rows.isEmpty() && plans.isNotEmpty()) Copy("Nothing scheduled today.")
-                rows.forEach { (c,d) -> key(c.id) {
-                    val habit=c.kind==GoalKind.HABIT
-                    val complete=if(c.kind==GoalKind.TOTAL) d.value>=d.target else d.done
-                    Row(Modifier.fillMaxWidth().heightIn(min=64.dp).tap({
-                        if(habit && !d.done) book.change(c.id) { current ->
-                            if(current==null || current.logs.any { it.day==today }) current
-                            else current.copy(logs=current.logs+CheckIn(today,1))
-                        } else logId=c.id
-                    }).padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Box(Modifier.size(24.dp).border(1.dp,if(d.done) Blue else Muted,RoundedCornerShape(12.dp)),
-                            contentAlignment=Alignment.Center) { if(d.done) Glyph(11,Action,Modifier.size(17.dp)) }
-                        Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
-                            Text(c.name,style=typeScale.titleLarge,color=if(d.done) Action else Ink)
-                            if(!habit) {
-                                Small(if(c.kind==GoalKind.TOTAL) "${d.value} today · ${(d.target-d.value).coerceAtLeast(0)} ${c.unit} left"
-                                    else "${d.value} / ${d.target} ${c.unit}"+if(c.kind==GoalKind.WEEK) " this week" else "")
-                                ProgressIndicator(d.value.coerceAtMost(d.target).toInt(),d.target.toInt())
-                            }
-                        }
-                        if(complete) Small("Done") else Glyph(13)
+    Column(Modifier.padding(horizontal=gutter,vertical=12.dp)) {
+        MuscleCard {
+            val finished=rows.count { it.second.done }
+            Row(Modifier.fillMaxWidth().tap({ folded=!folded }),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Section("Daily challenges") }
+                Small("$finished / ${rows.size}",Modifier.padding(end=8.dp))
+                Chevron(!folded)
+            }
+            if(rows.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(bottom=8.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    rows.forEach { (_,day) ->
+                        Spacer(Modifier.weight(1f).height(4.dp).background(if(day.done) WeeklyFill else Slate,RoundedCornerShape(4.dp)))
                     }
-                    Line()
-                } }
-                Link("Create challenge",icon=13) { create=true }
+                }
+            }
+            Reveal(!folded) {
+                Column {
+                    if(rows.isEmpty() && plans.isNotEmpty()) Copy("Nothing scheduled today.")
+                    rows.forEachIndexed { index,(c,d) -> key(c.id) {
+                        val habit=c.kind==GoalKind.HABIT
+                        val complete=if(c.kind==GoalKind.TOTAL) d.value>=d.target else d.done
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min=64.dp).tap({
+                            if(habit && !d.done) book.change(c.id) { current ->
+                                if(current==null || current.logs.any { it.day==today }) current
+                                else current.copy(logs=current.logs+CheckIn(today,1))
+                            } else logId=c.id
+                        }),verticalAlignment=Alignment.CenterVertically) {
+                            Checkpoint(d.value.toFloat()/d.target,d.done,index==0,index==rows.lastIndex)
+                            Column(Modifier.weight(1f).padding(12.dp)) {
+                                Text(c.name,style=typeScale.titleLarge,color=if(d.done) Action else Ink)
+                                if(!habit) {
+                                    Small(if(c.kind==GoalKind.TOTAL) "${d.value} today · ${(d.target-d.value).coerceAtLeast(0)} ${c.unit} left"
+                                        else "${d.value} / ${d.target} ${c.unit}"+if(c.kind==GoalKind.WEEK) " this week" else "")
+
+                                }
+                            }
+                            if(complete) Small("Done") else Glyph(13)
+                        }
+                    } }
+                    Link("Create challenge",icon=13) { create=true }
+                }
             }
         }
     }
@@ -203,82 +236,147 @@ internal class ChallengeBook(val db:AppDatabase,val scope:CoroutineScope, observ
     val grow=kind==GoalKind.GROW
     val weekly=kind==GoalKind.WEEK
     val habit=kind==GoalKind.HABIT
+    var stage by rememberSaveable { mutableIntStateOf(0) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    val hints=listOf("Check it off · Stretch", "Same goal · 20 pages", "Build up · Add 2 reps",
+        "One total · 500 km", "Track time · 15 min", "Flexible · 3 days in 7")
+    val valid=habit || (amount.toIntOrNull() in 1..100000000 &&
+        (if(weekly) amount.toInt()<=7 else quick.toIntOrNull() in 1..100000000 && (kind==GoalKind.TIME || unit.isNotBlank())) &&
+        (!grow || step.toIntOrNull() in 1..100000 && every.toIntOrNull() in 1..365 &&
+            (cap.isBlank() || cap.toIntOrNull() in amount.toInt()..100000000)))
+    val summary=when(kind) {
+        GoalKind.HABIT -> "Check in once on each scheduled day"
+        GoalKind.FIXED -> "$amount $unit each scheduled day"
+        GoalKind.GROW -> "Start at $amount $unit · +$step every $every "+(if(completion) "completion" else "scheduled day")+
+            (if(every=="1") "" else "s")+(if(cap.isBlank()) "" else " · Max $cap")
+        GoalKind.TIME -> "$amount minutes each scheduled day"
+        GoalKind.TOTAL -> "$amount $unit across the whole challenge"
+        GoalKind.WEEK -> "$amount days in each 7-day period"
+    }
     Overlay(close) { exit ->
+        val focus=LocalFocusManager.current
+        fun move(to:Int) { focus.clearFocus(); stage=to }
         Section(if(editing) "Edit challenge" else if(renew) "Renew challenge" else "Create challenge")
-        Field("Challenge name",name) { name=it.take(80) }
-        if(locked) Copy("${kind.title} · Started ${start.label()}. Goal edits recalculate past progress. Renew for a fresh start.")
-        else Selector(GoalKind.entries.map { it.title },kind.ordinal) { kind=GoalKind.entries[it] }
-        if(!habit) {
-            Field(when(kind) {
-                GoalKind.TIME -> "Minutes"
-                GoalKind.TOTAL -> "Overall goal"
-                GoalKind.WEEK -> "Times per 7 days (1–7)"
-                GoalKind.GROW -> "Starting amount"
-                else -> "Daily goal"
-            },amount,keyboard=KeyboardType.Number) { amount=it }
-            if(!weekly) Field("Quick-add amount",quick,keyboard=KeyboardType.Number) { quick=it }
-            if(!weekly && kind!=GoalKind.TIME) Field("Unit",unit) { unit=it.take(24) }
-        }
-        if(grow) {
-            Field("Increase by",step,keyboard=KeyboardType.Number) { step=it }
-            Field(if(completion) "Every N completions" else "Every N scheduled days",every,keyboard=KeyboardType.Number) { every=it }
-            MuscleCheck("Increase only after completions",completion) { completion=!completion }
-            Field("Maximum (optional)",cap,keyboard=KeyboardType.Number) { cap=it }
-        }
-        Section("Schedule")
-        if(!locked) Link("Start · ${start.label()}") {
-            choose(start) { start=it; if(end!=null && end!!<start) end=start.withMonth(12).withDayOfMonth(31) }
-        }
-        val lengths=listOf(7,30,75,90,365)
-        val ends=listOf(start.withMonth(12).withDayOfMonth(31))+lengths.map { start.plusDays(it-1L) }+listOf<LocalDate?>(null)
-        Selector(listOf("End of year")+lengths.map { "$it days" }+listOf("No end date","Custom date"),
-            ends.indexOf(end).let { if(it<0) ends.size else it }) { i ->
-            if(i==ends.size) choose(end ?: start) { end=it } else end=ends[i]
-        }
-        end?.let { Small("Through ${it.label()}") }
-        if(!weekly) {
-            val gaps=listOf(1,2,7,0)
-            Selector(listOf("Daily","Every two days","Once a week","Choose weekdays"),gaps.indexOf(if(mask!=127) 0 else interval)) {
-                interval=maxOf(1,gaps[it]); mask=if(it==3) 31 else 127
-            }
-            if(mask!=127) {
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    DayOfWeek.values().forEach { d ->
-                        val bit=1 shl d.ordinal
-                        Link(d.name.take(3),soft=mask and bit!=0) { mask=mask xor bit }
+        val stages=if(habit) listOf("Goal","Schedule") else listOf("Goal","Amount","Schedule")
+        val current=if(habit && stage==2) 1 else stage
+        Small("Step "+(current+1)+" of "+stages.size+" · "+stages[current])
+        ProgressIndicator(current+1,stages.size)
+        Spacer(Modifier.height(12.dp))
+        if(stage==0) {
+            Field("Challenge name",name) { name=it.take(80) }
+            if(locked) Copy(kind.title+" · Started "+start.label()+". Edits recalculate progress. Renew for a fresh start.")
+            else {
+                Small("How do you want to track it?",Modifier.padding(vertical=10.dp))
+                GoalKind.entries.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth().padding(bottom=8.dp).height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { option ->
+                            val active=kind==option
+                            val shape=RoundedCornerShape(14.dp)
+                            Column(Modifier.weight(1f).fillMaxHeight().background(if(active) Color(0xff293946) else Wash,shape)
+                                .border(1.dp,if(active) WeeklyFill else Rule,shape).semantics { selected=active }
+                                .tap({
+                                    if(kind!=option) {
+                                        kind=option
+                                        if(unit in listOf("check","min","times")) unit="reps"
+                                    }
+                                }).padding(12.dp)) {
+                                Text(option.title,color=if(active) Action else Ink,style=typeScale.titleMedium)
+                                Small(hints[option.ordinal])
+                            }
+                        }
                     }
                 }
             }
-        } else Copy("Each week starts on the chosen start day. Short weeks are capped at available days.")
-        if(kind==GoalKind.TOTAL) Copy("Any entry counts for that day’s streak. Logging stops once the overall goal is reached.")
-        Section("Reminder")
-        MuscleCheck("Remind me on scheduled days",alarm>=0) { alarm=if(alarm>=0) -1 else 1080 }
-        if(alarm>=0) {
-            Link("Time · "+LocalTime.ofSecondOfDay(alarm*60L)) {
-                TimePickerDialog(context,{ _,h,m -> alarm=h*60+m },alarm/60,alarm%60,true).show()
+            Primary("Continue",name.isNotBlank()) { move(if(habit) 2 else 1) }
+        } else if(stage==1) {
+            if(!habit) {
+                Field(when(kind) {
+                    GoalKind.TIME -> "Minutes"
+                    GoalKind.TOTAL -> "Overall goal"
+                    GoalKind.WEEK -> "Times per 7 days (1–7)"
+                    GoalKind.GROW -> "Starting amount"
+                    else -> "Daily goal"
+                },amount,keyboard=KeyboardType.Number) { amount=it }
+                if(!weekly && kind!=GoalKind.TIME) Field("Unit",unit) { unit=it.take(24) }
             }
-            if(!context.getSharedPreferences("daily_challenges",0).getBoolean("enabled",true) ||
-                !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
-                Small("Check notification permissions and the master switch in Settings.")
+            if(grow) {
+                Field("Increase by",step,keyboard=KeyboardType.Number) { step=it }
+                Field(if(completion) "Every N completions" else "Every N scheduled days",every,keyboard=KeyboardType.Number) { every=it }
+            }
+            if(!weekly) {
+                Link(if(advanced) "Fewer options" else "More options",endIcon=7) { advanced=!advanced }
+                Reveal(advanced) {
+                    Column {
+                        Field("Quick-add amount",quick,keyboard=KeyboardType.Number) { quick=it }
+                        if(grow) {
+                            MuscleCheck("Increase only after completions",completion) { completion=!completion }
+                            Field("Maximum (optional)",cap,keyboard=KeyboardType.Number) { cap=it }
+                        }
+                    }
+                }
+            }
+            if(valid) MuscleCard { Small(summary) }
+            else Copy(if(weekly) "Choose 1 to 7 days." else "Enter positive whole numbers and a unit. Check More options for limits.",true)
+            Primary("Continue",valid) { move(2) }
+        } else {
+            MuscleCard { Text(name,color=Ink,style=typeScale.titleLarge); Small(summary) }
+            Small("Start and duration",Modifier.padding(top=12.dp))
+            if(!locked) Link("Start · ${start.label()}") {
+                choose(start) { start=it; if(end!=null && end!!<start) end=start.withMonth(12).withDayOfMonth(31) }
+            }
+            val lengths=listOf(7,30,75,90,365)
+            val ends=listOf(start.withMonth(12).withDayOfMonth(31))+lengths.map { start.plusDays(it-1L) }+listOf<LocalDate?>(null)
+            Selector(listOf("End of year")+lengths.map { "$it days" }+listOf("No end date","Custom date"),
+                ends.indexOf(end).let { if(it<0) ends.size else it }) { i ->
+                if(i==ends.size) choose(end ?: start) { end=it } else end=ends[i]
+            }
+            end?.let { Small("Through ${it.label()}") }
+            if(!weekly) {
+                Small("Repeat",Modifier.padding(top=12.dp))
+                val gaps=listOf(1,2,7,0)
+                Selector(listOf("Daily","Every two days","Once a week","Choose weekdays"),gaps.indexOf(if(mask!=127) 0 else interval)) {
+                    interval=maxOf(1,gaps[it]); mask=if(it==3) 31 else 127
+                }
+                if(mask!=127) {
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        DayOfWeek.values().forEach { d ->
+                            val bit=1 shl d.ordinal
+                            Link(d.name.take(3),soft=mask and bit!=0) { mask=mask xor bit }
+                        }
+                    }
+                }
+            } else Copy("Each week starts on the chosen start day. Short weeks are capped at available days.")
+            if(kind==GoalKind.TOTAL) Copy("Any entry counts for that day’s streak. Logging stops once the overall goal is reached.")
+            Section("Reminder")
+            MuscleCheck("Remind me on scheduled days",alarm>=0) { alarm=if(alarm>=0) -1 else 1080 }
+            if(alarm>=0) {
+                Link("Time · "+LocalTime.ofSecondOfDay(alarm*60L)) {
+                    TimePickerDialog(context,{ _,h,m -> alarm=h*60+m },alarm/60,alarm%60,true).show()
+                }
+                if(!context.getSharedPreferences("daily_challenges",0).getBoolean("enabled",true) ||
+                    !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
+                    Small("Check notification permissions and the master switch in Settings.")
+            }
+            val config=runCatching {
+                val c=Challenge(id=if(editing) original!!.id else java.util.UUID.randomUUID().toString(),
+                    name=name.trim(),kind=kind,start=start,end=end,unit=when(kind) {
+                        GoalKind.TIME -> "min"; GoalKind.HABIT -> "check"; GoalKind.WEEK -> "times"; else -> unit.trim()
+                    },amount=if(habit) 1 else amount.toInt(),interval=if(weekly) 1 else interval,
+                    weekdays=if(weekly) 127 else mask,increment=if(grow) step.toInt() else 1,
+                    every=if(grow) every.toInt() else 1,cap=if(grow && cap.isNotBlank()) cap.toInt() else 0,
+                    byCompletion=grow && completion,reminder=alarm,quick=if(weekly || habit) 1 else quick.toInt())
+                if(editing) require(original!!.logs.all { c.scheduled(it.day) })
+                c
+            }.getOrNull()
+            if(config==null && name.isNotBlank()) Copy("Check positive amounts, dates and scheduled days. Keep logged days in the schedule.",true)
+            Primary("Save challenge",config!=null) {
+                val c=requireNotNull(config)
+                book.change(c.id) { old -> if(editing) old?.let { c.copy(logs=it.logs,pauses=it.pauses) } else c }
+                if(c.reminder>=0) ask()
+                close()
+            }
         }
-        val config=runCatching {
-            val c=Challenge(id=if(editing) original!!.id else java.util.UUID.randomUUID().toString(),
-                name=name.trim(),kind=kind,start=start,end=end,unit=when(kind) {
-                    GoalKind.TIME -> "min"; GoalKind.HABIT -> "check"; GoalKind.WEEK -> "times"; else -> unit.trim()
-                },amount=if(habit) 1 else amount.toInt(),interval=if(weekly) 1 else interval,
-                weekdays=if(weekly) 127 else mask,increment=if(grow) step.toInt() else 1,
-                every=if(grow) every.toInt() else 1,cap=if(grow && cap.isNotBlank()) cap.toInt() else 0,
-                byCompletion=grow && completion,reminder=alarm,quick=if(weekly || habit) 1 else quick.toInt())
-            if(editing) require(original!!.logs.all { c.scheduled(it.day) })
-            c
-        }.getOrNull()
-        if(config==null && name.isNotBlank()) Copy("Check positive amounts, dates and scheduled days. Keep logged days in the schedule.",true)
-        Primary("Save challenge",config!=null) {
-            val c=requireNotNull(config)
-            book.change(c.id) { old -> if(editing) old?.let { c.copy(logs=it.logs,pauses=it.pauses) } else c }
-            if(c.reminder>=0) ask()
-            close()
-        }
+        if(stage>0) Link("Back") { move(if(habit) 0 else stage-1) }
         Link("Cancel",action=exit)
     }
 }
@@ -336,15 +434,12 @@ internal class ChallengeBook(val db:AppDatabase,val scope:CoroutineScope, observ
 @Composable internal fun ChallengeProgress() {
     val book=LocalChallenges.current ?: return
     val plans by book.plans.collectAsState()
-    if(plans.isEmpty()) return
-    var open by rememberSaveable { mutableStateOf(false) }
+    if(plans.isEmpty()) { Copy("Create a challenge on Home to see your yearly progress here."); return }
     var chosen by rememberSaveable { mutableStateOf("") }
     val today=todayDate()
     var year by rememberSaveable { mutableIntStateOf(today.year) }
     var day by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     var log by rememberSaveable { mutableStateOf<String?>(null) }
-    Link("Challenge progress",endIcon=7) { open=!open }
-    if(!open) return
     val focus=plans.find { it.id==chosen }
     val selected=if(focus==null) plans else listOf(focus)
     val stats by produceState<Map<String,ChallengeStats>>(emptyMap(),plans,today) {
@@ -375,9 +470,18 @@ internal class ChallengeBook(val db:AppDatabase,val scope:CoroutineScope, observ
         Selector(listOf("All challenges")+plans.map { it.name+" · "+it.start.label() },plans.indexOf(focus)+1) {
             chosen=plans.getOrNull(it-1)?.id ?: ""
         }
-        Section("$percent consistency")
-        Small("$done of $eligible goals met · Unfinished goals count after their deadline.")
-        ProgressIndicator(done,eligible)
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+            Canvas(Modifier.size(56.dp).padding(4.dp)) {
+                val ring=Stroke(5.dp.toPx(),cap=StrokeCap.Round)
+                drawCircle(Slate,style=ring)
+                drawArc(WeeklyFill,-90f,360f*done/eligible.coerceAtLeast(1),false,style=ring)
+            }
+            Column(Modifier.weight(1f)) {
+                Section("$percent consistency")
+                Small("$done of $eligible goals met")
+            }
+        }
+        Small("Unfinished goals count after their deadline.")
         val activeDays=selected.flatMap { it.logs }.map { it.day }.filter { it.year==year }.distinct().size
         Small("$activeDays active "+if(activeDays==1) "day" else "days",Modifier.padding(top=8.dp))
         val weeks=((last.toEpochDay()-start.toEpochDay())/7).toInt()

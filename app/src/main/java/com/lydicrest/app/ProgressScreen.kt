@@ -99,6 +99,19 @@ private val monthName=DateTimeFormatter.ofPattern("MMMM yyyy")
         return
     }
 
+    var challenges by rememberSaveable { mutableStateOf(false) }
+    val tabsForProgress = listOf("Training", "Challenges")
+    if (challenges) {
+        LazyColumn(contentPadding=pagePadding, modifier=Modifier.fillMaxSize()) {
+            item {
+                Heading("Progress","Yearly overview")
+                Rail(tabsForProgress,1) { challenges=it==1 }
+                Spacer(Modifier.height(16.dp))
+                ChallengeProgress()
+            }
+        }
+        return
+    }
     val names = remember(exercises) { exercises.associate { it.id to it.name } }
     val choices = remember(exercises, search, report) {
         exercises.filter { it.name.contains(search.trim(), ignoreCase = true) }
@@ -107,7 +120,7 @@ private val monthName=DateTimeFormatter.ofPattern("MMMM yyyy")
     LazyColumn(state=overview,modifier=Modifier.fillMaxSize(),contentPadding=pagePadding) {
         item {
             Heading("Progress","Monthly totals")
-            ChallengeProgress()
+            Rail(tabsForProgress,0) { challenges=it==1 }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                 GlyphButton(6,"Previous month") { monthOffset-- }
                 Text(period.month.format(monthName),Modifier.weight(1f),style=typeScale.titleLarge,textAlign=TextAlign.Center)
