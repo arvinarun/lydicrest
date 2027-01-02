@@ -55,7 +55,7 @@ Scroll below the Home anatomy map or weekly list to create a challenge. Tap a ha
 - **Library → Challenges** lets you create, edit, pause, renew or delete a challenge. The default run starts today and ends on December 31. Choose another duration or leave it open. A planned break includes both selected dates.
 - **Schedules** can run daily, every two days, weekly or on specific weekdays. Times per week uses seven-day windows starting on your chosen start date. Scheduled breaks and rest days preserve streaks. Missed periods break them once the period ends.
 - **Progressive goals** can increase on scheduled days or after successful completions. Starting at one and adding one each scheduled day gives a target of 365 on December 31 of a non-leap year if you start January 1. Add a cap to stop increasing. Cumulative goals count any logged progress for the day's streak and finish when you reach the total.
-- **Progress → Challenge progress** shows a year of activity, consistency and milestones. Choose a day to correct your logs. Changes recalculate streaks and progression. Renew a challenge to start a separate run with its own history.
+- **Progress → Challenges** shows a year of activity, consistency and milestones. Choose a day to correct your logs. Changes recalculate streaks and progression. Renew a challenge to start a separate run with its own history.
 - **Reminders** use local time. Enable them in the challenge editor, allow Android notifications and use **Settings → Notifications** to control them globally on this device. Battery restrictions may delay delivery.
 
 ## Your data

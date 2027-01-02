@@ -48,13 +48,14 @@ class ChallengeFlowTest {
         ui.onNodeWithText("Create challenge").performClick()
         waitFor("Challenge name")
         ui.onNodeWithContentDescription("Challenge name").performTextInput("Daily stretch")
+        ui.onNodeWithText("Continue").performScrollTo().performClick()
         ui.onNodeWithText("Save challenge").performScrollTo().performClick()
         waitFor("Daily stretch")
         ui.onNodeWithText("Daily stretch").performScrollTo().performClick()
         ui.waitUntil(10000) { runBlocking { db.challenges().all().singleOrNull()?.read()?.logs?.size==1 } }
         ui.onNodeWithText("Progress").performClick()
-        waitFor("Challenge progress")
-        ui.onNodeWithText("Challenge progress").performClick()
+        waitFor("Challenges")
+        ui.onNodeWithText("Challenges").performClick()
         waitFor("100% consistency")
         ui.onNodeWithText("Daily stretch").assertExists()
     }
