@@ -48,11 +48,21 @@ You can switch off a target without losing its settings. Home counts each muscle
 | **Library** | Open **Edit target** to add or edit exercises, group alternatives, and choose how each exercise is measured. |
 | **Settings** | Choose kg or lb, log bodyweight, and open **Data & backup** for backups and exports. Changing the default unit leaves earlier records in their original units. |
 
+## Daily challenges
+
+Scroll below the Home anatomy map or weekly list to create a challenge. Tap a habit once to check it off. For numerical goals, log partial amounts throughout the day. Each entry has a time and can be edited or removed. Challenges are independent of workout sets.
+
+- **Library → Challenges** lets you create, edit, pause, renew or delete a challenge. The default run starts today and ends on December 31. Choose another duration or leave it open. A planned break includes both selected dates.
+- **Schedules** can run daily, every two days, weekly or on specific weekdays. Times per week uses seven-day windows starting on your chosen start date. Scheduled breaks and rest days preserve streaks. Missed periods break them once the period ends.
+- **Progressive goals** can increase on scheduled days or after successful completions. Starting at one and adding one each scheduled day gives a target of 365 on December 31 of a non-leap year if you start January 1. Add a cap to stop increasing. Cumulative goals count any logged progress for the day's streak and finish when you reach the total.
+- **Progress → Challenge progress** shows a year of activity, consistency and milestones. Choose a day to correct your logs. Changes recalculate streaks and progression. Renew a challenge to start a separate run with its own history.
+- **Reminders** use local time. Enable them in the challenge editor, allow Android notifications and use **Settings → Notifications** to control them globally on this device. Battery restrictions may delay delivery.
+
 ## Your data
 
 Lydicrest works offline without an account. Training data stays on your device unless you export it.
 
-- **Full JSON backups** include workouts, bodyweight, your library, and settings. Backup files are unencrypted, so store them privately. Restore validates the file and shows a preview before replacing local data.
+- **Full JSON backups** include workouts, bodyweight, your library, challenges, check-ins, reminder times and weight preferences. Backup files are unencrypted, so store them privately. Restore validates the file and shows a preview before replacing local data.
 - **CSV and Excel exports** are for analysis. They can’t restore your training log.
 
 Before switching devices or uninstalling the app, save a full backup somewhere outside the app. For an in-place update, use an APK signed with the same key as your installed version. See the [signing and update guide](docs/SIGNING.md).
@@ -71,6 +81,6 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. GitHub Action
 
 ### Data compatibility
 
-Keep the application ID `com.lydicrest.app` and database name `lydicrest.db` stable across updates. Room schema version 4 includes migrations from versions 1, 2 and 3. Full backup format 2 includes weekly allocations and workout selections. Format 1 backups upgrade on import. Preserve seed IDs and historical exercise snapshots when changing the library. Use explicit migrations to protect existing records.
+Keep the application ID `com.lydicrest.app` and database name `lydicrest.db` stable across updates. Room schema version 5 adds challenges and includes migrations from versions 1 through 4. Full backup format 3 includes challenge history. Formats 1 and 2 restore with an empty challenge list. Preserve seed IDs and historical exercise snapshots when changing the library. Use explicit migrations to protect existing records.
 
 See the [release checklist](docs/V1_READINESS.md) and [project status](PROJECT_STATUS.md) for development notes.

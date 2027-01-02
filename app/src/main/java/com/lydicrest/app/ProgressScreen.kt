@@ -107,6 +107,7 @@ private val monthName=DateTimeFormatter.ofPattern("MMMM yyyy")
     LazyColumn(state=overview,modifier=Modifier.fillMaxSize(),contentPadding=pagePadding) {
         item {
             Heading("Progress","Monthly totals")
+            ChallengeProgress()
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                 GlyphButton(6,"Previous month") { monthOffset-- }
                 Text(period.month.format(monthName),Modifier.weight(1f),style=typeScale.titleLarge,textAlign=TextAlign.Center)

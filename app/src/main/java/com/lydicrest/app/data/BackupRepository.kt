@@ -17,6 +17,7 @@ class BackupRepository(private val database: AppDatabase, private val resolver: 
         val dao = database.dao()
         val data = database.withTransaction {
             BackupData(
+                challenges = database.challenges().all().map { it.read() },
                 groups = dao.allMuscleGroups(),
                 categories = dao.allCategories(),
                 exercises = dao.allExercises(),
@@ -46,6 +47,7 @@ class BackupRepository(private val database: AppDatabase, private val resolver: 
     internal suspend fun inspect(uri: Uri): BackupPreview = withContext(Dispatchers.IO) {
         val data = readValidated(uri)
         BackupPreview(data, BackupSummary(
+            challenges = data.challenges.size,
             workouts = data.workouts.size,
             completedSets = data.sets.count { it.completedAtEpochMs > 0 },
             bodyweightEntries = data.bodyweight.size,
@@ -59,6 +61,8 @@ class BackupRepository(private val database: AppDatabase, private val resolver: 
         val data = preview.data
         val dao = database.dao()
         database.withTransaction {
+            database.challenges().clear()
+            data.challenges.forEach { database.challenges().save(it.row()) }
             dao.clearLoggedSets()
             dao.clearWorkoutExercises()
             dao.clearWorkoutGroups()
@@ -108,6 +112,7 @@ data class BackupSummary(
     val bodyweightEntries: Int,
     val exercises: Int,
     val hasActiveWorkout: Boolean,
+    val challenges:Int = 0,
 )
 
 internal data class BackupData(
@@ -120,11 +125,13 @@ internal data class BackupData(
     val sets: List<LoggedSet>,
     val bodyweight: List<BodyweightEntry>,
     val defaultWeightUnit: String = "kg",
+    val challenges:List<Challenge> = emptyList(),
 )
 
 private fun encode(data: BackupData): JSONObject = JSONObject().apply {
     put("format", "lydicrest-full-backup")
-    put("formatVersion", 2)
+    put("formatVersion", 3)
+    put("challenges", array(data.challenges) { it.json() })
     put("defaultWeightUnit", data.defaultWeightUnit)
     put("groups", array(data.groups) { record("id" to it.id, "name" to it.name, "sortOrder" to it.sortOrder) })
     put("categories", array(data.categories) { record(
@@ -166,10 +173,11 @@ private fun encode(data: BackupData): JSONObject = JSONObject().apply {
 
 private fun decode(root: JSONObject): BackupData {
     val legacy = root.getInt("formatVersion") == 1
-    require(root.getString("format") == "lydicrest-full-backup" && root.getInt("formatVersion") in 1..2) {
+    require(root.getString("format") == "lydicrest-full-backup" && root.getInt("formatVersion") in 1..3) {
         "Unsupported Lydicrest backup"
     }
     val parsed = BackupData(
+        challenges = if(root.getInt("formatVersion") >= 3) root.records("challenges") { readChallenge(it) } else emptyList(),
         groups = root.records("groups") { MuscleGroup(it.getString("id"), it.getString("name"), it.getInt("sortOrder")) },
         categories = root.records("categories") { TargetCategory(
             id = it.getString("id"), muscleGroupId = it.getString("muscleGroupId"), name = it.getString("name"),
@@ -220,6 +228,7 @@ private fun decode(root: JSONObject): BackupData {
 }
 
 internal fun validateBackup(data: BackupData) {
+    require(data.challenges.distinctBy { it.id }.size == data.challenges.size)
     require(data.defaultWeightUnit == "kg" || data.defaultWeightUnit == "lb")
     require(data.groups.isNotEmpty()) { "Backup has no muscle groups" }
     fun <T> unique(items: List<T>, id: (T) -> String) = require(items.all { id(it).isNotBlank() } && items.map(id).distinct().size == items.size) {

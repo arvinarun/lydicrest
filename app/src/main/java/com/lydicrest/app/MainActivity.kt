@@ -144,6 +144,7 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
         CompositionLocalProvider(LocalMapCache provides remember(database) { MapCache() }, LocalWriteScope provides (writes ?: scope), LocalTabData provides tabs,
             LocalDefaultWeightUnit provides defaultWeightUnit, LocalContentColor provides Ink,
             MotionOn provides motionEnabled()) {
+            ChallengeHost(database) {
             Box(Modifier.fillMaxSize().background(Ground).systemBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max=600.dp).fillMaxSize().drawWithCache {
                     val wash = Brush.radialGradient(listOf(Color(0x882b2f33),Color.Transparent),
@@ -216,6 +217,7 @@ internal fun LydicrestScreen(database: AppDatabase, writes: CoroutineScope? = nu
             }
         }
     }
+    }
 }
 
 @Composable
@@ -250,6 +252,7 @@ private fun Dashboard(
                 GroupCard(group,targets[group.id].orEmpty(),exerciseNames,counts)
             }
         }
+        item(key="daily-challenges") { DailyChecklist() }
     }
 }
 

@@ -129,9 +129,9 @@ fun ExportScreen(database: AppDatabase, onBack: () -> Unit, modifier: Modifier =
     preview?.let { snapshot ->
         val summary=snapshot.summary
         Confirm("Replace all local data?",buildString {
-            append("${summary.workouts} workouts, ${summary.completedSets} completed sets, ${summary.bodyweightEntries} bodyweight entries, and ${summary.exercises} exercises.")
+            append("${summary.workouts} workouts, ${summary.completedSets} completed sets, ${summary.bodyweightEntries} bodyweight entries, ${summary.exercises} exercises and ${summary.challenges} challenges.")
             if (summary.hasActiveWorkout) append(" The backup includes a paused active workout.")
-            append(" This replaces all current workouts, library, settings and bodyweight history. Back up your current data first.")
+            append(" This replaces all current workouts, library, challenges, settings and bodyweight history. Back up your current data first.")
         },"Replace data",dismiss={preview=null}) {
                     preview = null
                     transfer("Restoring backup…", "Restore failed") {

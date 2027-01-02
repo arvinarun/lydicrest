@@ -253,13 +253,14 @@ data class PerformanceEntry(
     entities = [
         MuscleGroup::class, TargetCategory::class, Exercise::class,
         Workout::class, WorkoutGroup::class, WorkoutExercise::class,
-        LoggedSet::class, BodyweightEntry::class, AppSettings::class,
+        LoggedSet::class, BodyweightEntry::class, AppSettings::class, ChallengeRow::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): LydicrestDao
+    abstract fun challenges(): ChallengeDao
 
     suspend fun seedIfEmpty() = withTransaction {
         if (dao().muscleGroupCount() == 0) {
@@ -279,6 +280,11 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
+        internal val migration4To5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS challenges (id TEXT NOT NULL PRIMARY KEY, payload TEXT NOT NULL)")
+            }
+        }
         internal val migration3To4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE exercises ADD COLUMN weeklySets INTEGER NOT NULL DEFAULT -1")
@@ -303,8 +309,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "lydicrest.db",
-            ).addMigrations(migration1To2, migration2To3, migration3To4).build().also { instance = it }
+            ).addMigrations(migration1To2, migration2To3, migration3To4, migration4To5).build().also { instance = it }
         }
     }
 }
-

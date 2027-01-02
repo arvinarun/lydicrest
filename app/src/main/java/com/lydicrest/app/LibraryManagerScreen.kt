@@ -69,6 +69,7 @@ fun LibraryManagerScreen(
     LazyColumn(modifier.fillMaxSize(),contentPadding=pagePadding) {
         item {
             Heading("Library","Exercises & targets")
+            ChallengeLibrary()
             Field("Find an exercise or target",search,search=true) { search=it }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical=10.dp).selectableGroup(),
                 horizontalArrangement=Arrangement.spacedBy(6.dp)) {

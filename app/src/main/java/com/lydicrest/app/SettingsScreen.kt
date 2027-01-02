@@ -48,6 +48,7 @@ import java.time.format.DateTimeFormatter
             }
             Copy("New entries use this unit. Your previous measurements keep their original units.")
             Copy("Your preference is included in a full local backup.")
+            NotificationPreferences()
             ActionRow("Bodyweight") { go(Page.Weight) }
             ActionRow("Data & backup") { go(Page.Backup) }
         }
